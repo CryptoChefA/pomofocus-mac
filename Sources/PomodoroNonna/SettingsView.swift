@@ -661,8 +661,10 @@ private struct ToggleRow: View {
 /// "What should we call you?", used for the greeting on the timer.
 private struct NameSettingsRow: View {
     @AppStorage("displayName") private var displayName = ""
+    @AppStorage(KindNotes.enabledKey) private var showsNote = true
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
         HStack(spacing: 12) {
             Image(systemName: "person.crop.circle")
                 .font(.system(size: 16))
@@ -678,6 +680,25 @@ private struct NameSettingsRow: View {
             TextField("Your first name", text: $displayName)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 200)
+        }
+        Divider()
+        HStack(spacing: 12) {
+            Image(systemName: "quote.bubble")
+                .font(.system(size: 15))
+                .foregroundStyle(NonnaTheme.terracotta)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("A kind note when the app opens")
+                    .font(.system(size: 12, weight: .medium))
+                Text("A short line under the welcome, like \"Don't forget to smile.\"")
+                    .font(.system(size: 10))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+            }
+            Spacer()
+            Toggle("", isOn: $showsNote)
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+        .disabled(displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(16)
         .background(NonnaTheme.raisedPaper.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

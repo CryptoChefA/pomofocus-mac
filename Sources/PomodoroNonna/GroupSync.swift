@@ -34,7 +34,9 @@ struct GroupTimer: Codable, Equatable, Sendable {
 
 /// A message between Macs in a group.
 struct GroupMessage: Codable, Sendable {
-    enum Kind: String, Codable, Sendable { case hello, timer }
+    /// `ended`: the host ended the sitting, so friends end theirs too and see its summary.
+    /// A stopped timer alone looks the same as a block ending at the bell.
+    enum Kind: String, Codable, Sendable { case hello, timer, ended }
     var kind: Kind
     /// With `hello`: the first name someone joins as.
     var name: String?

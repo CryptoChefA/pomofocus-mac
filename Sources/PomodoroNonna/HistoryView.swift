@@ -180,8 +180,17 @@ private struct SessionRow: View {
     private var accessibilityText: String {
         var parts = [time, title, listName, session.focusedSeconds.focusDurationString]
         if session.outcome != .completed { parts.append(session.outcome.title) }
+        if let friends = session.studiedWith, !friends.isEmpty { parts.append(groupLine(friends)) }
         if let rating = session.focusRating { parts.append("Focus rating \(rating) of 5") }
         return parts.joined(separator: ", ")
+    }
+
+    private func groupLine(_ friends: [String]) -> String {
+        switch friends.count {
+        case 1: "Group study with \(friends[0])"
+        case 2: "Group study with \(friends[0]) and \(friends[1])"
+        default: "Group study with \(friends.dropLast().joined(separator: ", ")) and \(friends.last!)"
+        }
     }
 
     var body: some View {
@@ -224,6 +233,13 @@ private struct SessionRow: View {
                     }
                     if session.pausedSeconds > 0 {
                         Text("\(session.pausedSeconds / 60)m paused")
+                    }
+                    if let friends = session.studiedWith, !friends.isEmpty {
+                        HStack(spacing: 4) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 9))
+                            Text(groupLine(friends))
+                        }
                     }
                 }
                 .font(.system(size: 11))

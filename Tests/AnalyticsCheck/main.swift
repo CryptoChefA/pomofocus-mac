@@ -245,4 +245,36 @@ let thin = PeakHours.calculate(sessions: Array(mornings.prefix(3)), now: now, ca
 check(!thin.hasEnoughData && thin.best == nil, "too few blocks to say anything")
 check(13.clockHourLabel == "1 PM" && 0.clockHourLabel == "12 AM" && 12.clockHourLabel == "12 PM", "hour labels")
 
+// Averages and records: a 60-minute block split across two lists counts as one block.
+let splitID = UUID()
+var firstHalf = session(at: now, seconds: 1_800)
+firstHalf.blockID = splitID
+var secondHalf = session(at: now.addingTimeInterval(1_800), seconds: 1_800)
+secondHalf.blockID = splitID
+var early = session(at: yesterday, seconds: 600, outcome: .finishedEarly)
+early.focusRating = 2
+let lastWeek = calendar.date(byAdding: .day, value: -40, to: now)!
+let old = session(at: lastWeek, seconds: 3_000)
+let rest = BreakSession(phase: .shortBreak, startedAt: now, endedAt: now.addingTimeInterval(300), restedSeconds: 300,
+                        pausedSeconds: 0, plannedSeconds: 300, wasSkipped: false)
+let skipped = BreakSession(phase: .shortBreak, startedAt: now, endedAt: now, restedSeconds: 0,
+                           pausedSeconds: 0, plannedSeconds: 300, wasSkipped: true)
+let mix = [firstHalf, secondHalf, early, old]
+let averages = FocusAverages.calculate(sessions: mix, breaks: [rest, skipped], calendar: calendar)
+check(averages.perFocusDay == 7_200 / 3, "focus per day with focus (got \(String(describing: averages.perFocusDay)))")
+check(averages.blockLength == 7_200 / 3, "a split block counts once for block length")
+check(averages.blocksPerDay == 1, "blocks per day")
+check(averages.finishRate.map { abs($0 - 2.0 / 3.0) < 0.001 } == true, "finish rate")
+check(averages.rating.map { abs($0 - 10.0 / 3.0) < 0.001 } == true, "average rating")
+check(averages.breakLength == 300, "skipped breaks are left out of break length")
+let recent = FocusAverages.calculate(sessions: mix, breaks: [], since: calendar.date(byAdding: .day, value: -30, to: now), calendar: calendar)
+check(recent.blocksPerDay == 1 && recent.perFocusDay == 4_200 / 2, "the last 30 days leave out older blocks")
+check(recent.breakLength == nil, "no breaks, no break average")
+check(FocusAverages.calculate(sessions: [], breaks: []) == FocusAverages(), "no data, no averages")
+let records = FocusRecords.calculate(sessions: mix, calendar: calendar)
+check(records.bestDay?.seconds == 3_600, "best day")
+check(records.longestBlock?.seconds == 3_600, "the longest block joins a split block")
+check(records.blocksInADay == 1, "most blocks in a day")
+check(records.bestWeek.map { $0.seconds >= 3_600 } == true, "best week")
+
 print("Analytics and settings checks passed")

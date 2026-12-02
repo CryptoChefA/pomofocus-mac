@@ -590,7 +590,8 @@ final class AppModel {
                 focusRating: nil,
                 attachments: noteImages.isEmpty ? nil : noteImages,
                 activeIntervals: activityIntervals,
-                todoID: selectedTodoID
+                todoID: selectedTodoID,
+                studiedWith: StudyGroup.shared.friends.isEmpty ? nil : StudyGroup.shared.friends
             )
             if elapsedSeconds > 0, !blockSegments.isEmpty {
                 // The block switched lists part-way: record each part under its own list.
@@ -1139,6 +1140,7 @@ final class AppModel {
     /// focus block is saved as completed or finished early, a break as a break record),
     /// nothing new starts, and the sitting's breakdown is celebrated.
     func endSession() {
+        StudyGroup.shared.hostEndedSession()
         if isBreathing {
             // Nothing has been tracked in this block; keep the intention and notes as a draft.
             cancelBreathing()

@@ -166,6 +166,8 @@ struct FocusSession: Identifiable, Codable, Hashable, Sendable {
     var todoID: UUID? = nil
     /// Shared by the parts of one block that was split when the list changed part-way.
     var blockID: UUID? = nil
+    /// First names of the friends in your study group during this block, if you were in one.
+    var studiedWith: [String]? = nil
 
     var duration: TimeInterval { TimeInterval(focusedSeconds) }
 }

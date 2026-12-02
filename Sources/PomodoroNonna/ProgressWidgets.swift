@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Progress as a board of widgets, like the ones on the Mac desktop: pick what to show, drag
@@ -38,6 +39,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
     case dailyFocus, hoursByWeek, timeByList, consistency
     case weekRecap, yearRecap
     case trends, rhythm, quality, breaks
+    case averages, records
 
     var id: String { rawValue }
 
@@ -65,6 +67,8 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .rhythm: "Time of day"
         case .quality: "Ratings"
         case .breaks: "Breaks and overtime"
+        case .averages: "Averages"
+        case .records: "Records"
         }
     }
 
@@ -92,6 +96,38 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .rhythm: "Your hours and weekdays"
         case .quality: "How your blocks felt"
         case .breaks: "Skipped and long breaks"
+        case .averages: "Your typical day and block"
+        case .records: "Your personal bests"
+        }
+    }
+
+    /// What the widget tells you and what to do with it, for the widget panel.
+    var purpose: String {
+        switch self {
+        case .today: "Today's focus against your daily goal. Use it to decide whether one more block is worth it."
+        case .thisWeek: "This week's focus against the same point last week. If you're behind, protect time in the days left."
+        case .plan: "Your block length and level. It goes up as you finish blocks and steps back after rough ones."
+        case .focusScore: "One number out of 100 for how today's blocks went. Green from 70, red under 50."
+        case .mood: "Today's check-in and your last few days. Look for days when mood and focus drop together."
+        case .peakHours: "The hours you finish the most blocks and rate them highest. Put your hardest work there."
+        case .streak: "Days in a row with some focus. Click it to see your rhythm over 7, 30 or 90 days."
+        case .focusTotal: "All your focus time, including time past the bell. Click it for the last 7, 30 or 90 days."
+        case .completed: "Blocks you ran to the bell. Lots ended early can mean your blocks are too long."
+        case .daysUsed: "Days with any focus. Click it to see which days over the last 7, 30 or 90."
+        case .breakTime: "Time spent on breaks. Compare it with your focus time to check you're resting."
+        case .breakOvertime: "Time breaks ran past their bell. If it keeps growing, breaks are hard to come back from."
+        case .dailyFocus: "Your focus for each of the last 14 days. Shows the days you skip and the days that work."
+        case .hoursByWeek: "Focus hours for each of the last 12 weeks, with your average. Shows whether you're building up or slipping."
+        case .timeByList: "Where your focus went, by list. Check it matches what matters this week."
+        case .consistency: "A square for each day, shaded by how much you focused. Gaps show where the habit breaks."
+        case .weekRecap: "Last week's focus, best day and time, top list and mood, with one suggestion for this week."
+        case .yearRecap: "Your year so far as a few cards: hours, biggest month, rhythm and streaks."
+        case .trends: "Your focus each day for the last month. Shows whether you're improving."
+        case .rhythm: "The hours and weekdays you focus most. Plan blocks for those times."
+        case .quality: "How you rated your blocks over the last month. Shows which times and lists go well."
+        case .breaks: "Breaks you skipped and breaks that ran long over the last month."
+        case .averages: "Your typical focus day, block, rating and break. The large size puts the last 30 days next to all time, so you can see which way you're going."
+        case .records: "Your best day, best week, longest block and most blocks in a day. Something to beat."
         }
     }
 
@@ -119,6 +155,8 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .rhythm: "clock.arrow.2.circlepath"
         case .quality: "star.leadinghalf.filled"
         case .breaks: "cup.and.heat.waves"
+        case .averages: "divide"
+        case .records: "trophy.fill"
         }
     }
 
@@ -135,6 +173,8 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .weekRecap, .yearRecap: [.small, .medium]
         case .trends, .rhythm: [.large, .extraLarge]
         case .quality, .breaks: [.large, .extraLarge]
+        case .averages: [.medium, .large]
+        case .records: [.medium]
         }
     }
 
@@ -193,7 +233,29 @@ struct StatDashboard: Codable, Identifiable, Equatable {
                 .init(kind: .rhythm, size: .extraLarge),
                 .init(kind: .quality, size: .large), .init(kind: .breaks, size: .large),
             ]),
+            everything,
         ]
+    }
+
+    /// Every widget, laid out top to bottom: today, totals, averages and bests, then the
+    /// charts from recent days out to the whole year.
+    static var everything: StatDashboard {
+        StatDashboard(name: "Everything", widgets: [
+            .init(kind: .today, size: .small), .init(kind: .thisWeek, size: .medium), .init(kind: .focusScore, size: .small),
+            .init(kind: .focusTotal, size: .small), .init(kind: .completed, size: .small),
+            .init(kind: .daysUsed, size: .small), .init(kind: .streak, size: .small),
+            .init(kind: .averages, size: .large), .init(kind: .records, size: .medium),
+            .init(kind: .breakTime, size: .small), .init(kind: .breakOvertime, size: .small),
+            .init(kind: .plan, size: .medium), .init(kind: .mood, size: .medium),
+            .init(kind: .timeByList, size: .large),
+            .init(kind: .weekRecap, size: .medium), .init(kind: .yearRecap, size: .medium),
+            .init(kind: .dailyFocus, size: .extraLarge),
+            .init(kind: .hoursByWeek, size: .large), .init(kind: .consistency, size: .large),
+            .init(kind: .trends, size: .extraLarge),
+            .init(kind: .peakHours, size: .extraLarge),
+            .init(kind: .rhythm, size: .extraLarge),
+            .init(kind: .quality, size: .large), .init(kind: .breaks, size: .large),
+        ])
     }
 }
 
@@ -204,6 +266,7 @@ final class DashboardStore {
     static let shared = DashboardStore()
     private static let key = "progressDashboards"
     private static let selectedKey = "progressDashboardSelected"
+    private static let addedKey = "progressDashboardsAdded"
 
     var dashboards: [StatDashboard] { didSet { save() } }
     var selectedID: UUID { didSet { UserDefaults.standard.set(selectedID.uuidString, forKey: Self.selectedKey) } }
@@ -222,11 +285,19 @@ final class DashboardStore {
                 } ?? widget.kind.sizes[0]
             }
         }
+        // Dashboards added in an update show up once for people who already have their own.
+        var added = Set(UserDefaults.standard.stringArray(forKey: Self.addedKey) ?? [])
+        if saved != nil, !added.contains("everything") {
+            if !list.contains(where: { $0.name == StatDashboard.everything.name }) { list.append(StatDashboard.everything) }
+        }
         dashboards = list
         let stored = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init)
         selectedID = list.contains { $0.id == stored } ? stored! : list[0].id
         // The defaults get new ids each time they're made, so keep the first set.
         if saved != list { save() }
+        // Marked after the save, so a dashboard is never marked added without being kept.
+        added.insert("everything")
+        UserDefaults.standard.set(Array(added), forKey: Self.addedKey)
     }
 
     var selectedIndex: Int { dashboards.firstIndex { $0.id == selectedID } ?? 0 }
@@ -239,6 +310,15 @@ final class DashboardStore {
 
     func add(named name: String) {
         let dashboard = StatDashboard(name: name, widgets: [])
+        dashboards.append(dashboard)
+        selectedID = dashboard.id
+    }
+
+    func addEverything() {
+        var dashboard = StatDashboard.everything
+        let names = Set(dashboards.map(\.name))
+        var number = 2
+        while names.contains(dashboard.name) { dashboard.name = "Everything \(number)"; number += 1 }
         dashboards.append(dashboard)
         selectedID = dashboard.id
     }
@@ -274,8 +354,10 @@ struct GridSlot: Equatable {
 enum WidgetPacking {
     /// Each widget, in order, takes the first place it fits, scanning rows top to bottom,
     /// so a small widget later in the list fills a gap left beside a bigger one.
-    /// `rows` holds extra height for cards that need more than their size's rows.
-    static func pack(_ widgets: [PlacedWidget], columns: Int, rows: [UUID: Int] = [:]) -> [UUID: GridSlot] {
+    /// Rows are counted in `steps` per widget row, so a card that is a little taller than
+    /// its size takes a little more room, not a whole row. `rows` holds the height, in
+    /// steps, of cards measured to fit their content, taller or shorter than their size.
+    static func pack(_ widgets: [PlacedWidget], columns: Int, rows: [UUID: Int] = [:], steps: Int = 1) -> [UUID: GridSlot] {
         var taken: [[Bool]] = []
         var slots: [UUID: GridSlot] = [:]
         func free(_ row: Int, _ column: Int, _ width: Int, _ height: Int) -> Bool {
@@ -287,7 +369,7 @@ enum WidgetPacking {
         }
         for widget in widgets {
             let width = min(widget.size.columns, columns)
-            let height = max(widget.size.rows, rows[widget.id] ?? 0)
+            let height = max(1, rows[widget.id] ?? widget.size.rows * steps)
             var row = 0
             search: while true {
                 for column in 0...(columns - width) where free(row, column, width, height) {
@@ -316,19 +398,42 @@ struct DashboardBoard: View {
     @State private var dragOrigin: CGPoint = .zero
     @State private var dragOffset: CGSize = .zero
     @State private var lastSwap: UUID?
+    /// The widget whose corner is being dragged, and the size under the pointer.
     @State private var resizing: UUID?
-    @State private var resizeStart: CGSize = .zero
+    @State private var resizeSize: CGSize = .zero
+    @State private var resizeFromLeading = false
+    /// The size the corner drag would snap to now, so a change can be felt on the trackpad.
+    @State private var resizeSnap: WidgetSize?
+    /// The widget under the pointer while editing; its size picker shows.
+    @State private var hovered: UUID?
+    /// A widget from the strip is being dragged over the board.
+    @State private var dropTargeted = false
     @State private var selectedMetric: DashboardMetric?
     @State private var renaming = false
     @State private var newName = ""
-    /// Rows a full chart card needs at its width, measured, so it grows instead of clipping.
+    /// Height a full chart card needs at its width, in steps, measured so it grows instead of clipping.
     @State private var neededRows: [UUID: Int] = [:]
 
-    static let columns = 4
     static let gap: CGFloat = 14
     static let rowHeight: CGFloat = 168
+    /// The board is laid out in quarter rows, so tall cards don't leave empty space.
+    static let steps = 4
+    private static var stepHeight: CGFloat { (rowHeight + gap) / CGFloat(steps) }
 
-    private var unitWidth: CGFloat { max(80, (width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns)) }
+    /// Four columns when there's room, two in a half-screen window, one when very narrow.
+    /// The order of the widgets stays the same; they reflow to fit.
+    static func columns(for width: CGFloat) -> Int {
+        width >= 720 ? 4 : width >= 360 ? 2 : 1
+    }
+
+    private var columns: Int { Self.columns(for: width) }
+
+    private var unitWidth: CGFloat { max(80, (width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)) }
+
+    /// The space around the board. In a narrow window the widget panel sits over the board
+    /// instead of taking room from it, and the margins get smaller.
+    @State private var areaWidth: CGFloat = 1200
+    private var isNarrow: Bool { areaWidth < 1000 }
 
     private var widgets: [PlacedWidget] { store.dashboards[store.selectedIndex].widgets }
 
@@ -338,33 +443,43 @@ struct DashboardBoard: View {
 
     private func frame(_ slot: GridSlot) -> CGRect {
         CGRect(x: CGFloat(slot.column) * (unitWidth + Self.gap),
-               y: CGFloat(slot.row) * (Self.rowHeight + Self.gap),
+               y: CGFloat(slot.row) * Self.stepHeight,
                width: CGFloat(slot.columns) * unitWidth + CGFloat(slot.columns - 1) * Self.gap,
-               height: CGFloat(slot.rows) * Self.rowHeight + CGFloat(slot.rows - 1) * Self.gap)
+               height: CGFloat(slot.rows) * Self.stepHeight - Self.gap)
     }
 
     private var motion: Animation? { reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                if showsGallery {
-                    WidgetGallery(onAdd: add)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    board
                 }
-                board
+                .padding(.horizontal, areaWidth < 820 ? 22 : 44)
+                .padding(.vertical, 26)
+                .frame(maxWidth: 940)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 44)
-            .padding(.vertical, 26)
-            .frame(maxWidth: 940)
-            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                if showsGallery, isNarrow { panel.shadow(color: .black.opacity(0.35), radius: 24, x: -6) }
+            }
+            if showsGallery, !isNarrow { panel }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { areaWidth = $0 }
         .sheet(item: $selectedMetric) { metric in
             MetricDeepDiveView(metric: metric, sessions: model.sessions, breaks: model.breakSessions,
                                tasks: model.data.tasks, dailyGoalMinutes: model.settings.dailyGoalMinutes)
                 .closesOnClickOutside { selectedMetric = nil }
         }
+    }
+
+    private var panel: some View {
+        WidgetPanel(onDashboard: Set(widgets.map(\.kind)), onAdd: add) {
+            withAnimation(motion) { showsGallery = false }
+        }
+        .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
     // MARK: Header
@@ -387,6 +502,9 @@ struct DashboardBoard: View {
                 Button("New dashboard") {
                     store.add(named: "Dashboard \(store.dashboards.count + 1)")
                     withAnimation(motion) { editing = true; showsGallery = true }
+                }
+                Button("New dashboard with every widget") {
+                    withAnimation(motion) { store.addEverything() }
                 }
                 Button("Rename…") { newName = store.dashboards[store.selectedIndex].name; renaming = true }
                 Button("Reset to default") { withAnimation(motion) { store.resetSelected() } }
@@ -419,18 +537,18 @@ struct DashboardBoard: View {
 
             Spacer()
 
-            if editing {
+            if editing, !showsGallery {
                 Button {
-                    withAnimation(motion) { showsGallery.toggle() }
+                    withAnimation(motion) { showsGallery = true }
                 } label: {
-                    Label(showsGallery ? "Hide widgets" : "Add widgets", systemImage: showsGallery ? "chevron.up" : "plus")
+                    Label("Add widgets", systemImage: "plus")
                 }
                 .buttonStyle(NonnaButtonStyle(prominent: false))
             }
             Button(editing ? "Done" : "Edit widgets") {
                 withAnimation(motion) {
                     editing.toggle()
-                    showsGallery = editing && widgets.isEmpty
+                    showsGallery = editing
                 }
             }
             .buttonStyle(NonnaButtonStyle(prominent: editing))
@@ -446,11 +564,38 @@ struct DashboardBoard: View {
     // MARK: Grid
 
     private var board: some View {
-        let slots = WidgetPacking.pack(widgets, columns: Self.columns, rows: neededRows)
+        // A measured height only applies to the full chart sizes; at a smaller size the old
+        // measurement would keep the box tall.
+        let measured = neededRows.filter { id, _ in
+            widgets.first { $0.id == id }.map { $0.kind.isFullCard(at: $0.size) } ?? false
+        }
+        let slots = WidgetPacking.pack(widgets, columns: columns, rows: measured, steps: Self.steps)
         let rows = slots.values.map { $0.row + $0.rows }.max() ?? 0
-        let height = rows == 0 ? 0 : CGFloat(rows) * Self.rowHeight + CGFloat(rows - 1) * Self.gap
-        return ZStack(alignment: .topLeading) {
-            Color.clear.frame(height: max(height, widgets.isEmpty ? 180 : 0))
+        let height = rows == 0 ? 0 : CGFloat(rows) * Self.stepHeight - Self.gap
+        // The board takes the width it's given and the widgets are drawn over it. Sized by
+        // the widgets instead, it could never get narrower than they already were, so a
+        // smaller window cut it off rather than reflowing it.
+        return Color.clear
+            .frame(height: max(height, widgets.isEmpty ? 180 : 0))
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .overlay(alignment: .topLeading) { tiles(slots: slots, measured: measured) }
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(NonnaTheme.terracotta.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
+                        .padding(-6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: String.self) { items, location in
+                drop(items, at: location, slots: slots)
+            } isTargeted: { dropTargeted = $0 }
+            .coordinateSpace(.named("board"))
+    }
+
+    private func tiles(slots: [UUID: GridSlot], measured: [UUID: Int]) -> some View {
+        ZStack(alignment: .topLeading) {
             if widgets.isEmpty {
                 emptyBoard
             }
@@ -468,12 +613,26 @@ struct DashboardBoard: View {
                         // Ahead of the buttons inside a widget, so moving the pointer picks the
                         // widget up straight away; a click without moving still reaches them.
                         .highPriorityGesture(dragGesture(widget, rect: rect, slots: slots))
+                    if resizing == widget.id {
+                        resizePreview(widget, rect: rect, measured: measured)
+                            .zIndex(2)
+                    }
+                    // Beside the tile rather than inside it, so the tile's move gesture
+                    // doesn't take the drag.
+                    if editing, widget.kind.sizes.count > 1, !isDragged {
+                        ForEach([false, true], id: \.self) { leading in
+                            resizeHandle(widget, rect: rect, leading: leading)
+                                .onHover { if $0 { hovered = widget.id } }
+                                .offset(x: leading ? rect.minX : rect.maxX - ResizeCorner.side,
+                                        y: rect.maxY - ResizeCorner.side)
+                                .zIndex(3)
+                                .transition(.opacity)
+                        }
+                    }
                 }
             }
         }
-        .coordinateSpace(.named("board"))
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .frame(width: width, alignment: .topLeading)
     }
 
     private var emptyBoard: some View {
@@ -483,7 +642,7 @@ struct DashboardBoard: View {
                 .foregroundStyle(NonnaTheme.secondaryInk)
             Text("No widgets yet")
                 .font(.system(size: 15, weight: .semibold))
-            Text("Click Add widgets to choose what this dashboard shows.")
+            Text("Drag a widget here from the panel, or click one to add it.")
                 .font(.system(size: 12))
                 .foregroundStyle(NonnaTheme.secondaryInk)
         }
@@ -502,7 +661,8 @@ struct DashboardBoard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: rect.width)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    let rows = Int(((height + Self.gap) / (Self.rowHeight + Self.gap)).rounded(.up))
+                    // At least one widget row, so a short chart still lines up with its neighbours.
+                    let rows = max(Self.steps, Int(((height + Self.gap) / Self.stepHeight).rounded(.up)))
                     if neededRows[widget.id] != rows { neededRows[widget.id] = rows }
                 }
         } else {
@@ -538,13 +698,28 @@ struct DashboardBoard: View {
                     .transition(.scale.combined(with: .opacity))
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if editing, widget.kind.sizes.count > 1 {
-                    resizeHandle(widget, rect: rect)
+            // Only on the widget under the pointer, so it doesn't cover the titles of the rest.
+            .overlay(alignment: .topTrailing) {
+                if editing, widget.kind.sizes.count > 1, hovered == widget.id || resizing == widget.id {
+                    sizePicker(widget)
+                        .padding([.top, .trailing], 8)
                         .transition(.opacity)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onHover { inside in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                    if inside { hovered = widget.id } else if hovered == widget.id { hovered = nil }
+                }
+            }
+            .accessibilityActions {
+                if editing {
+                    ForEach(widget.kind.sizes.filter { $0 != widget.size }) { size in
+                        Button("Make \(size.title.lowercased())") { resize(widget, to: size) }
+                    }
+                    Button("Remove widget") { remove(widget) }
+                }
+            }
             .contextMenu {
                 ForEach(widget.kind.sizes) { size in
                     Button {
@@ -561,39 +736,116 @@ struct DashboardBoard: View {
             }
     }
 
-    private func resizeHandle(_ widget: PlacedWidget, rect: CGRect) -> some View {
-        Image(systemName: "arrow.up.left.and.arrow.down.right")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(NonnaTheme.ink)
-            .frame(width: 22, height: 22)
-            .background(NonnaTheme.raisedPaper, in: Circle())
-            .overlay { Circle().stroke(NonnaTheme.terracotta.opacity(0.6), lineWidth: 0.8) }
-            .padding(6)
-            .contentShape(Rectangle())
+    /// While editing: the sizes this widget comes in, on the widget itself.
+    private func sizePicker(_ widget: PlacedWidget) -> some View {
+        HStack(spacing: 2) {
+            ForEach(widget.kind.sizes) { size in
+                let current = size == widget.size
+                Button { resize(widget, to: size) } label: {
+                    Text(size.short)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(current ? NonnaTheme.onAccent : NonnaTheme.ink)
+                        .frame(minWidth: 24)
+                        .frame(height: 20)
+                        .background(current ? NonnaTheme.terracotta : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(size.title)
+                .accessibilityLabel(size.title)
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(NonnaTheme.raisedPaper, in: Capsule())
+        .overlay { Capsule().stroke(NonnaTheme.line, lineWidth: 0.7) }
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+    }
+
+    /// The grips on the bottom corners while editing. Dragging one shows the size the
+    /// widget will snap to and where it will go, and letting go sets it.
+    private func resizeHandle(_ widget: PlacedWidget, rect: CGRect, leading: Bool) -> some View {
+        ResizeCorner(leading: leading, active: resizing == widget.id && resizeFromLeading == leading)
             .help("Drag to resize")
+            .accessibilityHidden(true)
             .gesture(
-                DragGesture(minimumDistance: 2)
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("board"))
                     .onChanged { value in
-                        if resizing != widget.id {
+                        var still = Transaction()
+                        still.disablesAnimations = true
+                        withTransaction(still) {
                             resizing = widget.id
-                            resizeStart = rect.size
+                            resizeFromLeading = leading
+                            let grow = leading ? -value.translation.width : value.translation.width
+                            resizeSize = CGSize(
+                                width: min(max(rect.width + grow, unitWidth * 0.6), width),
+                                height: max(rect.height + value.translation.height, Self.rowHeight * 0.6))
                         }
-                        let columns = (resizeStart.width + value.translation.width + Self.gap) / (unitWidth + Self.gap)
-                        let rows = (resizeStart.height + value.translation.height + Self.gap) / (Self.rowHeight + Self.gap)
-                        let best = widget.kind.sizes.min {
-                            abs(Double($0.columns) - columns) + abs(Double($0.rows) - rows)
-                                < abs(Double($1.columns) - columns) + abs(Double($1.rows) - rows)
-                        } ?? widget.size
-                        if best != widget.size { resize(widget, to: best) }
+                        let snap = nearestSize(widget, to: resizeSize)
+                        if snap != resizeSnap {
+                            if resizeSnap != nil {
+                                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                            }
+                            resizeSnap = snap
+                        }
                     }
-                    .onEnded { _ in resizing = nil }
+                    .onEnded { _ in
+                        let size = nearestSize(widget, to: resizeSize)
+                        resizing = nil
+                        resizeSnap = nil
+                        if size != widget.size { resize(widget, to: size) }
+                    }
             )
+    }
+
+    /// While a corner is dragged: a dashed outline at the pointer, and the size it snaps to.
+    private func resizePreview(_ widget: PlacedWidget, rect: CGRect, measured: [UUID: Int]) -> some View {
+        let size = nearestSize(widget, to: resizeSize)
+        // Where the widget lands at that size: it moves down when it no longer fits in its row.
+        var trial = widgets
+        if let index = trial.firstIndex(where: { $0.id == widget.id }) { trial[index].size = size }
+        var rows = measured
+        rows[widget.id] = nil
+        let snapped = WidgetPacking.pack(trial, columns: columns, rows: rows, steps: Self.steps)[widget.id].map(frame) ?? rect
+        let free = CGRect(x: resizeFromLeading ? rect.maxX - resizeSize.width : rect.minX, y: rect.minY,
+                          width: resizeSize.width, height: resizeSize.height)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            shape
+                .fill(NonnaTheme.terracotta.opacity(0.1))
+                .overlay { shape.strokeBorder(NonnaTheme.terracotta, lineWidth: 1.6) }
+                .overlay {
+                    Text(size.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(NonnaTheme.onAccent)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(NonnaTheme.terracotta, in: Capsule())
+                }
+                .frame(width: snapped.width, height: snapped.height)
+                .offset(x: snapped.minX, y: snapped.minY)
+                .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0.1), value: snapped)
+            shape
+                .strokeBorder(NonnaTheme.secondaryInk.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                .frame(width: free.width, height: free.height)
+                .offset(x: free.minX, y: free.minY)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The supported size closest to the dragged size, counted in grid cells.
+    private func nearestSize(_ widget: PlacedWidget, to free: CGSize) -> WidgetSize {
+        let across = Double((free.width + Self.gap) / (unitWidth + Self.gap))
+        let rows = Double((free.height + Self.gap) / (Self.rowHeight + Self.gap))
+        func distance(_ size: WidgetSize) -> Double {
+            abs(Double(min(size.columns, self.columns)) - across) + abs(Double(size.rows) - rows)
+        }
+        return widget.kind.sizes.min { distance($0) < distance($1) } ?? widget.size
     }
 
     private func dragGesture(_ widget: PlacedWidget, rect: CGRect, slots: [UUID: GridSlot]) -> some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .named("board"))
             .onChanged { value in
-                guard resizing == nil else { return }
                 if dragging != widget.id {
                     dragging = widget.id
                     dragOrigin = rect.origin
@@ -630,6 +882,22 @@ struct DashboardBoard: View {
             }
     }
 
+    /// A widget dragged in from the strip: it goes where it was dropped, ahead of the widget
+    /// under the pointer, or at the end below the others.
+    private func drop(_ items: [String], at location: CGPoint, slots: [UUID: GridSlot]) -> Bool {
+        guard let item = items.first, let (kind, size) = WidgetDrag.parse(item) else { return false }
+        let index = widgets.firstIndex { widget in
+            guard let slot = slots[widget.id] else { return false }
+            let rect = frame(slot)
+            return rect.contains(location) || rect.minY > location.y || (rect.maxY > location.y && rect.minX > location.x)
+        } ?? widgets.count
+        withAnimation(motion) {
+            setWidgets { $0.insert(PlacedWidget(kind: kind, size: size), at: index) }
+            editing = true
+        }
+        return true
+    }
+
     private func add(_ kind: StatWidget, _ size: WidgetSize) {
         withAnimation(motion) {
             setWidgets { $0.append(PlacedWidget(kind: kind, size: size)) }
@@ -642,6 +910,7 @@ struct DashboardBoard: View {
     }
 
     private func resize(_ widget: PlacedWidget, to size: WidgetSize) {
+        neededRows[widget.id] = nil
         withAnimation(motion) {
             setWidgets { list in
                 if let index = list.firstIndex(where: { $0.id == widget.id }) { list[index].size = size }
@@ -650,75 +919,194 @@ struct DashboardBoard: View {
     }
 }
 
-// MARK: - Gallery
-
-/// Every widget in a strip above the board, with the sizes it comes in. Click a size to add it.
-private struct WidgetGallery: View {
-    let onAdd: (StatWidget, WidgetSize) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 10) {
-            ForEach(StatWidget.allCases) { kind in
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: kind.icon)
-                        .font(.system(size: 14))
-                        .foregroundStyle(NonnaTheme.terracotta)
-                        .frame(width: 30, height: 30)
-                        .background(NonnaTheme.terracotta.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    VStack(alignment: .leading, spacing: 6) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(kind.title)
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(kind.detail)
-                                .font(.system(size: 10))
-                                .foregroundStyle(NonnaTheme.secondaryInk)
-                                .lineLimit(1)
-                        }
-                        HStack(spacing: 5) {
-                            ForEach(kind.sizes) { size in
-                                SizeChip(size: size) { onAdd(kind, size) }
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(10)
-                .frame(width: 214)
-                .background(NonnaTheme.raisedPaper.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(NonnaTheme.line, lineWidth: 0.6) }
-            }
-            }
-            .padding(12)
-        }
-        .scrollIndicators(.visible)
-        .background(NonnaTheme.sunken.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-private struct SizeChip: View {
-    let size: WidgetSize
-    let action: () -> Void
+/// A grip that follows the widget's rounded bottom corner.
+private struct ResizeCorner: View {
+    static let side: CGFloat = 30
+    let leading: Bool
+    let active: Bool
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                // A little picture of the shape: one cell, two wide, a square or the full row.
-                RoundedRectangle(cornerRadius: 1.5)
-                    .frame(width: CGFloat(size.columns) * 4 + CGFloat(size.columns - 1), height: CGFloat(size.rows) * 4 + CGFloat(size.rows - 1))
-                Text(size.short)
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .foregroundStyle(hovering ? NonnaTheme.onAccent : NonnaTheme.ink)
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(hovering ? NonnaTheme.terracotta : NonnaTheme.paper, in: Capsule())
-            .overlay { Capsule().stroke(NonnaTheme.line, lineWidth: 0.6) }
+        CornerArc(radius: 16, length: 22)
+            .stroke(NonnaTheme.terracotta.opacity(active || hovering ? 1 : 0.75),
+                    style: StrokeStyle(lineWidth: active || hovering ? 4 : 3, lineCap: .round))
+            .frame(width: Self.side, height: Self.side)
+            .scaleEffect(x: leading ? -1 : 1)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .modifier(ResizePointer(leading: leading))
+    }
+}
+
+private struct CornerArc: Shape {
+    let radius: CGFloat
+    let length: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX - 1, y: rect.maxY - length))
+        path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.maxY - radius))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX - 1, y: rect.maxY - 1),
+                    tangent2End: CGPoint(x: rect.maxX - radius, y: rect.maxY - 1), radius: radius - 1)
+        path.addLine(to: CGPoint(x: rect.maxX - length, y: rect.maxY - 1))
+        return path
+    }
+}
+
+private struct ResizePointer: ViewModifier {
+    let leading: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.pointerStyle(.frameResize(position: leading ? .bottomLeading : .bottomTrailing))
+        } else {
+            content
         }
-        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Gallery
+
+/// What a widget dragged from the panel carries: its kind and the size it starts at.
+enum WidgetDrag {
+    static func payload(_ kind: StatWidget) -> String { "pomofocus-widget:\(kind.rawValue):\(startingSize(kind).rawValue)" }
+
+    static func parse(_ text: String) -> (StatWidget, WidgetSize)? {
+        let parts = text.split(separator: ":").map(String.init)
+        guard parts.count == 3, parts[0] == "pomofocus-widget",
+              let kind = StatWidget(rawValue: parts[1]), let size = WidgetSize(rawValue: parts[2]),
+              kind.sizes.contains(size) else { return nil }
+        return (kind, size)
+    }
+
+    /// Medium where it can be; otherwise the smallest size it comes in.
+    static func startingSize(_ kind: StatWidget) -> WidgetSize {
+        kind.sizes.contains(.medium) ? .medium : kind.sizes.first ?? .small
+    }
+}
+
+/// Beside the board while editing: every widget not on this dashboard yet, with a preview and
+/// what it tells you. Drag one onto the board, or click it to add it at the end.
+private struct WidgetPanel: View {
+    let onDashboard: Set<StatWidget>
+    let onAdd: (StatWidget, WidgetSize) -> Void
+    let onClose: () -> Void
+
+    private var available: [StatWidget] { StatWidget.allCases.filter { !onDashboard.contains($0) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Widgets")
+                    .font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                        .frame(width: 22, height: 22)
+                        .background(NonnaTheme.raisedPaper, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Close")
+                .accessibilityLabel("Close widgets")
+            }
+            Text("Drag one onto your dashboard, or click to add it. Change a widget's size on the widget.")
+                .font(.system(size: 11))
+                .foregroundStyle(NonnaTheme.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+                .padding(.bottom, 14)
+
+            if available.isEmpty {
+                Text("Every widget is on this dashboard.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(available) { kind in
+                            WidgetPanelItem(kind: kind) { onAdd(kind, WidgetDrag.startingSize(kind)) }
+                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        }
+                    }
+                    .padding(.bottom, 20)
+                }
+                .scrollIndicators(.never)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 26)
+        .frame(width: 320)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(NonnaTheme.sunken.opacity(0.55))
+        .overlay(alignment: .leading) {
+            Rectangle().fill(NonnaTheme.line).frame(width: 0.8)
+        }
+    }
+}
+
+private struct WidgetPanelItem: View {
+    let kind: StatWidget
+    let onAdd: () -> Void
+    @State private var hovering = false
+
+    /// The preview is the real widget at its starting size, scaled to the panel.
+    private static let previewWidth: CGFloat = 284
+    private static let unit: CGFloat = 200
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            preview
+            HStack(spacing: 6) {
+                Image(systemName: kind.icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NonnaTheme.terracotta)
+                Text(kind.title)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 6)
+                Text(kind.sizes.map(\.short).joined(separator: " "))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    .help("Sizes it comes in")
+            }
+            Text(kind.purpose)
+                .font(.system(size: 11))
+                .foregroundStyle(NonnaTheme.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .background(NonnaTheme.raisedPaper.opacity(hovering ? 0.9 : 0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(hovering ? NonnaTheme.terracotta.opacity(0.5) : NonnaTheme.line.opacity(0.6), lineWidth: 0.7)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onHover { hovering = $0 }
-        .help("Add \(size.title.lowercased())")
+        .onTapGesture(perform: onAdd)
+        .draggable(WidgetDrag.payload(kind)) { preview.frame(width: Self.previewWidth) }
+        .help("Drag onto your dashboard, or click to add")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Adds this widget to the dashboard")
+    }
+
+    private var preview: some View {
+        let size = WidgetDrag.startingSize(kind)
+        let gap = DashboardBoard.gap
+        let full = CGSize(width: CGFloat(size.columns) * Self.unit + CGFloat(size.columns - 1) * gap,
+                          height: CGFloat(size.rows) * DashboardBoard.rowHeight + CGFloat(size.rows - 1) * gap)
+        let scale = min(1, Self.previewWidth / full.width)
+        return StatWidgetView(kind: kind, size: size, onMetric: { _ in })
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(NonnaTheme.paper.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(NonnaTheme.line.opacity(0.78), lineWidth: 0.8) }
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: full.width * scale, height: full.height * scale, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -753,6 +1141,8 @@ struct StatWidgetView: View {
             case .rhythm: full(InsightsSection(only: .rhythm))
             case .quality: full(InsightsSection(only: .quality))
             case .breaks: full(InsightsSection(only: .breaks))
+            case .averages: averages
+            case .records: records
             }
         }
     }
@@ -1052,6 +1442,108 @@ struct StatWidgetView: View {
         }
         .buttonStyle(.plain)
         .help("Click for details")
+    }
+
+    // MARK: Averages and records
+
+    private func stat(_ text: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(text)
+                .font(.system(size: 18, weight: .semibold).monospacedDigit())
+                .foregroundStyle(NonnaTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(NonnaTheme.secondaryInk)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private struct AverageRow: Identifiable {
+        let label: String
+        let value: (FocusAverages) -> String
+        var id: String { label }
+    }
+
+    private static let averageRows: [AverageRow] = [
+        AverageRow(label: "Focus per day") { $0.perFocusDay?.focusDurationString ?? "–" },
+        AverageRow(label: "Block length") { $0.blockLength?.focusDurationString ?? "–" },
+        AverageRow(label: "Blocks per day") { $0.blocksPerDay.map { String(format: "%.1f", $0) } ?? "–" },
+        AverageRow(label: "Run to the bell") { $0.finishRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "–" },
+        AverageRow(label: "Rating") { $0.rating.map { String(format: "%.1f of 5", $0) } ?? "–" },
+        AverageRow(label: "Break length") { $0.breakLength?.focusDurationString ?? "–" },
+    ]
+
+    private var averages: some View {
+        let all = FocusAverages.calculate(sessions: model.sessions, breaks: model.breakSessions)
+        return padded {
+            if size == .large {
+                let since = Calendar.current.date(byAdding: .day, value: -30, to: Calendar.current.startOfDay(for: Date()))
+                let recent = FocusAverages.calculate(sessions: model.sessions, breaks: model.breakSessions, since: since)
+                heading()
+                Spacer(minLength: 4)
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
+                    GridRow {
+                        Text("").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Last 30 days").gridColumnAlignment(.trailing)
+                        Text("All time").gridColumnAlignment(.trailing)
+                    }
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    ForEach(Self.averageRows) { row in
+                        Divider().gridCellUnsizedAxes(.horizontal)
+                        GridRow {
+                            Text(row.label)
+                                .font(.system(size: 12))
+                                .foregroundStyle(NonnaTheme.secondaryInk)
+                            Text(row.value(recent))
+                                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(NonnaTheme.ink)
+                            Text(row.value(all))
+                                .font(.system(size: 13).monospacedDigit())
+                                .foregroundStyle(NonnaTheme.secondaryInk)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            } else {
+                heading("All time")
+                Spacer(minLength: 4)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(0..<2) { line in
+                        GridRow {
+                            ForEach(Self.averageRows[(line * 3)..<(line * 3 + 3)]) { row in
+                                stat(row.value(all), row.label)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var records: some View {
+        let best = FocusRecords.calculate(sessions: model.sessions)
+        let day = Date.FormatStyle().month(.abbreviated).day()
+        return padded {
+            heading()
+            Spacer(minLength: 4)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    stat(best.bestDay?.seconds.focusDurationString ?? "–",
+                         best.bestDay.map { "Best day, \($0.date.formatted(day))" } ?? "Best day")
+                    stat(best.bestWeek?.seconds.focusDurationString ?? "–",
+                         best.bestWeek.map { "Best week, from \($0.date.formatted(day))" } ?? "Best week")
+                }
+                GridRow {
+                    stat(best.longestBlock?.seconds.focusDurationString ?? "–",
+                         best.longestBlock.map { "Longest block, \($0.date.formatted(day))" } ?? "Longest block")
+                    stat(best.blocksInADay > 0 ? "\(best.blocksInADay)" : "–", "Most blocks in a day")
+                }
+            }
+        }
     }
 
     // MARK: Mini charts

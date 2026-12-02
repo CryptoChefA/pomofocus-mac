@@ -31,8 +31,9 @@ After installing, Pomofocus updates itself.
 ## What works today
 
 - Native SwiftUI macOS app and menu-bar timer with a live progress ring and countdown
+- A welcome with your name on launch and a short kind note under it (turn the note off in Settings)
 - Four places: Focus, Tasks, Progress and Settings, in a sidebar that hides until the pointer reaches the window's left edge
-- Progress: a Dashboard of stat widgets you drag, resize (small to extra large) and add or remove, with as many named dashboards as you like, plus Mood, History and Your plan tabs
+- Progress: a Dashboard of stat widgets you drag in from a side panel, move, and resize (small to extra large) by hovering for the size picker or dragging a corner, with as many named dashboards as you like, an Everything dashboard with every widget (including Averages and Records), and Mood, History and Your plan tabs. The board rearranges into fewer columns in a narrow window
 - Small, medium and large desktop and sidebar widgets with a live timer, a gold progress band, and buttons to start, pause, resume, skip a break or end a session
 - Menu bar looks: the timer chip, three bars that empty as a block runs, your own icon, or Minimal (the time left or a percentage), in the menu bar's colour or any other
 - A silent glow around the screen edges when a block or break ends, including over full-screen apps
@@ -71,7 +72,7 @@ After installing, Pomofocus updates itself.
 - Read-only calendar overlay on the day timeline through EventKit, so any account added to macOS (Google included) appears behind your sessions, with a per-calendar picker and Start focus from an event
 - Intention for each focus block
 - Your peak hours in Progress: the best two-hour stretch by blocks finished and how they felt, and the toughest stretch
-- Study together: friends in the same room join one group over encrypted Bluetooth and peer-to-peer Wi-Fi, offline and with no account or server, and everyone's timer follows the host's, breaks included; only the timer and a first name are shared
+- Study together: friends in the same room join one group over encrypted Bluetooth and peer-to-peer Wi-Fi, offline and with no account or server, and everyone's timer follows the host's, breaks included; only the timer and a first name are shared. When the host ends the session, everyone gets the celebration, and History notes who you studied with
 - One Reset, opened from Drifting? mid-block, the break after a rough block, or the Focus screen: it suggests one option for how it's going (walk, write it out as tasks, a guided breath, settle, ease back in, or rest) and lists the others
 - Hours by week in Progress: the last 12 weeks, your weekly average, and this week against the same point last week
 - Session rating (Scattered, Restless, Steady, Focused, Flow, or ⌘1 to ⌘5) at the end of a whole session, or after every block if you prefer; it waits for any other sheet to close, sits beside the session in History and feeds Insights
@@ -137,7 +138,7 @@ The current command-line Swift installation does not bundle XCTest, so the core 
 
 ```sh
 mkdir -p .build/checks
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
 .build/checks/analytics-check
 swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
 .build/checks/focus-plan-check
@@ -181,11 +182,12 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swif
 - `WeeklyTotals.swift`: focus per calendar week for the Hours by week chart in Progress
 - `ScreenGlow.swift`: the silent end-of-block glow around every screen
 - `PeakHours.swift`: when you focus best, hour by hour
+- `FocusAverages.swift`: averages and personal bests for the Averages and Records widgets
 - `FocusCoach.swift`: the brain dump
 - `ThinScrollBars.swift`: the slim scroll bar used in every scroll view
 - `ResetSheet.swift`: the one Reset sheet and the break nudge after a rough block
 - `ProgressSectionView.swift`: Progress, its Dashboard and the Mood, History and Your plan tabs
-- `ProgressWidgets.swift`: the widget dashboards: sizes, packing, drag, resize, the widget strip and saved dashboards
+- `ProgressWidgets.swift`: the widget dashboards: sizes, packing, drag, corner resize, the widget panel, the column count for the window's width and saved dashboards
 - `GlobalHotkeys.swift`: shortcuts that work from any app, and the recorder in Settings → Shortcuts
 - `GroupSync.swift`: what a study group shares, and how a friend's timer follows the host (pure, checked by Tests/GroupCheck)
 - `StudyGroup.swift`: finds, hosts and joins study groups nearby with Multipeer Connectivity

@@ -67,4 +67,7 @@ let message = GroupMessage(kind: .timer, name: nil, timer: host("b1"))
 let decoded = try! JSONDecoder().decode(GroupMessage.self, from: JSONEncoder().encode(message))
 check(decoded.timer == message.timer && decoded.kind == .timer, "messages encode and decode")
 
+let ended = try! JSONDecoder().decode(GroupMessage.self, from: JSONEncoder().encode(GroupMessage(kind: .ended)))
+check(ended.kind == .ended && ended.timer == nil, "the session-ended message encodes and decodes")
+
 print("Group checks passed")

@@ -197,8 +197,8 @@ struct RootView: View {
                 defaults.set(true, forKey: WorkImport.offeredKey)
             } else if defaults.string(forKey: WhatsNew.lastSeenKey) != current {
                 defaults.set(current, forKey: WhatsNew.lastSeenKey)
-                // After the welcome greeting has had its moment.
-                try? await Task.sleep(for: .seconds(2.6))
+                // After the welcome greeting and its note have had their moment.
+                try? await Task.sleep(for: .seconds(4))
                 await waitForTimerToRest()
                 Updater.shared.showsWhatsNew = true
                 while Updater.shared.showsWhatsNew { try? await Task.sleep(for: .milliseconds(300)) }

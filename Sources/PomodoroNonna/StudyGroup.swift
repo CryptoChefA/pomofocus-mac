@@ -42,6 +42,13 @@ final class StudyGroup: NSObject {
     private(set) var lastHeard: Date?
 
     var isInGroup: Bool { role != .none }
+    /// Everyone in the group but you, for History.
+    var friends: [String] {
+        guard role == .hosting || isFollowing else { return [] }
+        var others = members
+        if let mine = others.firstIndex(of: myName) { others.remove(at: mine) }
+        return others
+    }
     var isFollowing: Bool { if case .following = role { return true } else { return false } }
 
     /// Up to eight Macs can share a session; Multipeer Connectivity's own limit.
@@ -103,6 +110,13 @@ final class StudyGroup: NSObject {
     func hostTimerChanged() {
         guard role == .hosting else { return }
         broadcast(force: false)
+    }
+
+    /// The host pressed End session: friends end their sitting too, celebration included.
+    /// Sent before the host's own timer stops, so it arrives first.
+    func hostEndedSession() {
+        guard role == .hosting, let session, !session.connectedPeers.isEmpty else { return }
+        send(GroupMessage(kind: .ended), to: session.connectedPeers, reliable: true)
     }
 
     private func broadcast(force: Bool) {
@@ -200,6 +214,11 @@ final class StudyGroup: NSObject {
             names[peer] = message.name.map { String($0.prefix(30)) } ?? peer.displayName
             refreshMembers()
             broadcast(force: true)
+        case .ended:
+            guard peer == hostPeer, let model else { return }
+            groupLog.notice("host ended the session")
+            followingBlock = nil
+            model.endSession()
         case .timer:
             guard var timer = message.timer, peer == hostPeer, let model else {
                 groupLog.notice("ignored a timer message (from host: \(peer == self.hostPeer, privacy: .public), model: \(self.model != nil, privacy: .public))")

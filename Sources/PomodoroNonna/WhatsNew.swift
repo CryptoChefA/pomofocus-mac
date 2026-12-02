@@ -14,6 +14,13 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.24.1", [
+            Item(icon: "square.grid.2x2", title: "Easier widgets", detail: "In Edit widgets, drag a widget in from the side panel. Hover over a widget to pick its size, or drag a corner and it snaps to the nearest size."),
+            Item(icon: "chart.bar.doc.horizontal", title: "A dashboard with everything", detail: "The Everything dashboard has every widget, laid out in order. Two are new: Averages shows your typical day and block, and Records shows your best day, week and block. Make another from the dashboard menu."),
+            Item(icon: "rectangle.split.2x1", title: "Half-screen windows", detail: "The dashboard rearranges into fewer columns when the window is narrow."),
+            Item(icon: "text.quote", title: "A kind note", detail: "When the app opens, a short note shows under your welcome. Turn it off in Settings, under your name."),
+            Item(icon: "person.2", title: "Group study", detail: "When the host ends a group session, everyone gets the celebration. History shows who you studied with."),
+        ]),
         ("0.24.0", [
             Item(icon: "square.grid.2x2", title: "Widgets in Progress", detail: "The Dashboard is now a board of widgets. Drag one to move it, right-click to pick small, medium, large or extra large, and use Edit widgets to add or remove them. Click the dashboard's name to make another one. In depth has everything that was under See more."),
             Item(icon: "keyboard", title: "Shortcuts from any app", detail: "In Settings → Shortcuts, set keys to start or pause, go to the next block or break, skip a break, end the session or show the window. They work while you're in another app, so after the bell you can start your break without switching back."),
@@ -208,10 +215,13 @@ struct WhatsNewSheet: View {
 /// the whole card dissolves to reveal the app. It never blocks a click.
 struct LaunchGreeting: View {
     @AppStorage("displayName") private var displayName = ""
+    @AppStorage(KindNotes.enabledKey) private var showsNote = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 0 hidden, 1 greeting in, 2 dissolving away.
     @State private var stage = 0
     @State private var veil = true
+    @State private var noteShown = false
+    @State private var note = ""
     /// Once per launch, however many windows open.
     @MainActor private static var shown = false
 
@@ -241,6 +251,16 @@ struct LaunchGreeting: View {
                         .fill(NonnaTheme.terracotta)
                         .frame(width: stage == 1 ? 120 : 0, height: 1.5)
                         .opacity(stage == 1 ? 0.9 : 0)
+                    if !note.isEmpty {
+                        Text(note)
+                            .font(.system(size: 18, weight: .regular, design: .serif).italic())
+                            .foregroundStyle(NonnaTheme.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 6)
+                            .opacity(noteShown && stage == 1 ? 1 : 0)
+                            .offset(y: noteShown ? 0 : 6)
+                            .blur(radius: noteShown ? 0 : 4)
+                    }
                 }
                 .compositingGroup()
             }
@@ -250,9 +270,13 @@ struct LaunchGreeting: View {
         .task {
             guard !Self.shown, !displayName.isEmpty else { veil = false; return }
             Self.shown = true
+            if showsNote { note = KindNotes.next() }
+            // A note to read keeps the card up a little longer.
+            let hold: Double = note.isEmpty ? 2.1 : 3.4
             if reduceMotion {
                 stage = 1
-                try? await Task.sleep(for: .seconds(1.6))
+                noteShown = true
+                try? await Task.sleep(for: .seconds(hold - 0.5))
                 stage = 2
                 veil = false
                 return
@@ -260,7 +284,10 @@ struct LaunchGreeting: View {
             // Let the window finish its first layout so nothing competes with the motion.
             try? await Task.sleep(for: .milliseconds(250))
             withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 1.1)) { stage = 1 }
-            try? await Task.sleep(for: .seconds(2.1))
+            // The note comes in once the greeting has settled.
+            try? await Task.sleep(for: .seconds(0.7))
+            withAnimation(.easeOut(duration: 0.9)) { noteShown = true }
+            try? await Task.sleep(for: .seconds(hold - 0.7))
             withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.9)) { stage = 2 }
             try? await Task.sleep(for: .seconds(0.95))
             veil = false
@@ -270,5 +297,53 @@ struct LaunchGreeting: View {
     private static var salutation: String {
         let hour = Calendar.current.component(.hour, from: Date())
         return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+    }
+}
+
+/// Short kind lines for the launch greeting. One a launch, never the same one twice in a row.
+enum KindNotes {
+    static let enabledKey = "launchKindNote"
+    private static let lastKey = "launchKindNoteLast"
+
+    static let all = [
+        "Don't forget to smile.",
+        "Drink some water.",
+        "You've done hard things before.",
+        "Small steps still count.",
+        "Be kind to yourself today.",
+        "One block at a time.",
+        "Unclench your jaw. Drop your shoulders.",
+        "It's okay to start small.",
+        "Progress over perfection.",
+        "Take a deep breath first.",
+        "Your future self will thank you.",
+        "Rest is part of the work.",
+        "Proud of you for showing up.",
+        "Today is a fresh page.",
+        "You've got this.",
+        "Go easy on yourself.",
+        "Done is better than perfect.",
+        "A little every day adds up.",
+        "Stretch, then start.",
+        "Celebrate the small wins.",
+        "Remember why you started.",
+        "Focus on what you can control.",
+        "Good things take time.",
+        "You're doing better than you think.",
+        "Sit up straight and smile.",
+        "It's okay to ask for help.",
+        "Every expert was a beginner once.",
+        "Start where you are.",
+        "Keep going.",
+        "Make today a good one.",
+    ]
+
+    static func next() -> String {
+        let defaults = UserDefaults.standard
+        let last = defaults.object(forKey: lastKey) as? Int
+        let choices = all.indices.filter { $0 != last }
+        let index = choices.randomElement() ?? 0
+        defaults.set(index, forKey: lastKey)
+        return all[index]
     }
 }
