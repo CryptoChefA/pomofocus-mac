@@ -8,6 +8,10 @@ struct WeekSummary {
         let start: Date
         let seconds: Int
         let list: String?
+        /// Whether the block ran to the bell; nil when not known.
+        var completed: Bool? = nil
+        /// Friends in the study group during the block.
+        var studiedWith: [String]? = nil
     }
 
     enum TimeOfDay: String {

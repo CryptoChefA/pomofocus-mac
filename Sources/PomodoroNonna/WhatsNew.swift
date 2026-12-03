@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.24.2", [
+            Item(icon: "opticaldisc", title: "Your year on DVD", detail: "Your Year in Focus now plays like an old DVD. Load the disc, then watch your year as chapters with music, or pick a scene. Special Features has a quiz, deleted scenes, the credits and a DVD cover to share."),
+        ]),
         ("0.24.1", [
             Item(icon: "square.grid.2x2", title: "Easier widgets", detail: "In Edit widgets, drag a widget in from the side panel. Hover over a widget to pick its size, or drag a corner and it snaps to the nearest size."),
             Item(icon: "chart.bar.doc.horizontal", title: "A dashboard with everything", detail: "The Everything dashboard has every widget, laid out in order. Two are new: Averages shows your typical day and block, and Records shows your best day, week and block. Make another from the dashboard menu."),

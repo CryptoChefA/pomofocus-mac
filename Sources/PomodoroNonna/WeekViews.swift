@@ -9,7 +9,8 @@ extension AppModel {
     /// Every focused piece of a session, for the weekly summary.
     var weekBlocks: [WeekSummary.Block] {
         sessions.filter { $0.outcome != .abandoned && $0.focusedSeconds > 0 }
-            .map { WeekSummary.Block(start: $0.startedAt, seconds: $0.focusedSeconds, list: $0.taskName) }
+            .map { WeekSummary.Block(start: $0.startedAt, seconds: $0.focusedSeconds, list: $0.taskName,
+                                      completed: $0.outcome == .completed, studiedWith: $0.studiedWith) }
     }
 
     func weekSummary(startingAt start: Date) -> WeekSummary {

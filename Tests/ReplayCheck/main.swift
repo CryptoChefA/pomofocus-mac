@@ -70,4 +70,37 @@ check(YearReplay.wrapUpYear(for: day(1, 9, year: 2027), calendar: calendar) == 2
 check(YearReplay.wrapUpYear(for: day(1, 20, year: 2027), calendar: calendar) == nil, "later in January there's no wrap-up")
 check(YearReplay.wrapUpYear(for: now, calendar: calendar) == nil, "November is the year so far")
 
+
+// Hours, weekdays, buddies, last year
+check(r.peakHour == 9, "9 am was the focus hour (\(String(describing: r.peakHour)))")
+check(r.hours.reduce(0, +) == r.totalSeconds && r.weekdays.reduce(0, +) == r.totalSeconds, "hours and weekdays add up")
+check(r.focusedDays.count == 6, "six focused days in the set")
+check(r.lastYearSeconds == 9000 && r.changeOnLastYear.map { abs($0 - 0.6) < 0.001 } == true, "60% up on last year")
+check(r.buddies.isEmpty && r.finishRate == nil, "no group, no finish rate from unknown blocks")
+let group = YearReplay.calculate(blocks: [
+    B(start: day(2, 1), seconds: 3000, list: nil, completed: true, studiedWith: ["Layla", "Sam"]),
+    B(start: day(2, 2), seconds: 1000, list: nil, completed: true, studiedWith: ["Sam", "Sam"]),
+    B(start: day(2, 3), seconds: 1000, list: nil, completed: false),
+    B(start: day(2, 4), seconds: 1000, list: nil, completed: true), B(start: day(2, 5), seconds: 1000, list: nil, completed: true),
+], checkIns: [], year: 2026, now: now, calendar: calendar)
+check(group.buddies.map(\.name) == ["Sam", "Layla"] && group.buddies.first?.seconds == 4000, "Sam counted once per block (\(group.buddies.map(\.name)))")
+check(group.finishRate.map { abs($0 - 0.8) < 0.001 } == true, "four of five ran to the bell")
+
+// Focus types
+check(r.focusType == .earlyBird, "mornings make an early bird (\(r.focusType))")
+let owl = YearReplay.calculate(blocks: (1...20).map { B(start: day(4, $0, 21), seconds: 1500, list: nil) }, checkIns: [], year: 2026, now: now, calendar: calendar)
+check(owl.focusType == .nightOwl, "evenings make a night owl (\(owl.focusType))")
+let diver = YearReplay.calculate(blocks: [B(start: day(5, 1, 10), seconds: 5400, list: nil), B(start: day(5, 8, 14), seconds: 5400, list: nil),
+                                          B(start: day(5, 9, 20), seconds: 5400, list: nil)], checkIns: [], year: 2026, now: now, calendar: calendar)
+check(diver.focusType == .deepDiver, "90-minute blocks make a deep diver (\(diver.focusType))")
+check(spread.focusType == .allRounder, "a small spread year is an all-rounder (\(spread.focusType))")
+
+// The quiz and comparisons
+check(r.hourGuesses == nil, "four hours is too few for the quiz")
+let big = YearReplay.calculate(blocks: (1...100).map { B(start: day(1 + $0 / 28, 1 + $0 % 28, 9), seconds: 3600, list: nil) }, checkIns: [], year: 2026, now: now, calendar: calendar)
+check(big.hourGuesses.map { Set($0) == [55, 100, 160] } == true, "guesses around 100 hours (\(String(describing: big.hourGuesses)))")
+check(big.comparisons == ["4 full days, around the clock", "50 movies back to back"], "comparisons (\(big.comparisons))")
+check(big.focusType == .earlyBird, "a morning year that missed most days stays an early bird (\(big.focusType))")
+check(group.endedEarlyCount == 1 && group.endedEarlySeconds == 1000, "one block ended early")
+
 if failures == 0 { print("Replay checks passed") } else { exit(1) }
