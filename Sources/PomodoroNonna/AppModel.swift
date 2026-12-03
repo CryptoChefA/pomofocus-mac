@@ -278,8 +278,13 @@ final class AppModel {
             startControlObservers()
             // Today's pomodoro count starts again at midnight, even with the app left open.
             NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshTodayCycleCount() }
+                MainActor.assumeIsolated {
+                    self?.refreshTodayCycleCount()
+                    YearNotifications.shared.announceIfReady()
+                }
             }
+            // December: "Your Pomofocus Wrapped is available", once a year.
+            YearNotifications.shared.start(model: self)
             // 0.21.0 stored estimates as pomodoros; they're minutes now.
             if data.todos?.contains(where: { $0.estimate != nil }) == true {
                 data.todos = data.todos?.map { todo in
@@ -656,6 +661,23 @@ final class AppModel {
     func minutesLeft(on todo: TodoItem) -> Int {
         guard let minutes = todo.minutes else { return 0 }
         return max(0, minutes - stats(for: todo.id).seconds / 60)
+    }
+
+    // MARK: Countdowns
+
+    var countdowns: [PomofocusCountdown] { PomofocusCountdown.ordered(data.countdowns ?? []) }
+
+    /// Adds a countdown, or replaces the one with the same id.
+    func saveCountdown(_ countdown: PomofocusCountdown) {
+        var list = (data.countdowns ?? []).filter { $0.id != countdown.id }
+        list.append(countdown)
+        data.countdowns = PomofocusCountdown.ordered(list)
+        save()
+    }
+
+    func deleteCountdown(_ id: UUID) {
+        data.countdowns = (data.countdowns ?? []).filter { $0.id != id }
+        save()
     }
 
     // MARK: Mood check-ins

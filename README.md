@@ -138,9 +138,9 @@ The current command-line Swift installation does not bundle XCTest, so the core 
 
 ```sh
 mkdir -p .build/checks
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
 .build/checks/analytics-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
 .build/checks/focus-plan-check
 swiftc Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/ThemeCodes.swift Tests/ThemeCheck/main.swift -o .build/checks/theme-check
 .build/checks/theme-check
@@ -152,9 +152,11 @@ swiftc Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/WeekSummary
 .build/checks/replay-check
 swiftc Sources/PomodoroNonna/TodoModels.swift Tests/TodoCheck/main.swift -o .build/checks/todo-check
 .build/checks/todo-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
+swiftc Sources/PomofocusShared/PomofocusCountdown.swift Tests/CountdownCheck/main.swift -o .build/checks/countdown-check
+.build/checks/countdown-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
 .build/checks/group-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 ```
 
@@ -263,6 +265,11 @@ The focus sounds in `Resources/Sounds` come from Wikimedia Commons, trimmed into
 - `ambience-binaural.m4a`: a 6 Hz binaural beat (200 Hz left, 206 Hz right), generated for Pomofocus.
 - Meditation music in the released app: "Motion" by Liborio Conti ([no-copyright-music.com](https://no-copyright-music.com)), looped. The composer asks that his music isn't given away as files, so it isn't in this repo; `Scripts/build-app.sh` adds it from `Resources/Licensed/` when present, and builds without it simply don't offer that option.
 - `reset-one-minute.m4a`, `reset-settle.m4a` and `reset-coming-back.m4a` (guided resets): written for Pomofocus, voice generated with [elevenlabs.io](https://elevenlabs.io) on a free plan, which allows non-commercial use with this credit. These recordings are not covered by the MIT license; don't reuse them commercially.
+
+## Year in Focus credits
+
+- Music in the released app, from [Pixabay](https://pixabay.com/) under the Pixabay Content License: music by [AtlasAudio](https://pixabay.com/users/atlasaudio-54514918/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=519632) from [Pixabay](https://pixabay.com/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=519632), and music by [Monume](https://pixabay.com/users/monume-44679891/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=629782) from [Pixabay](https://pixabay.com/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=629782). The licence doesn't allow sharing the tracks as files, so they live in `Resources/Licensed/` (not in this repo) and ship only inside the app.
+- Type: [Big Shoulders](https://github.com/xotypeco/big_shoulders) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License 1.1. The fonts and their licences are in `Resources/Fonts`.
 
 ## License
 

@@ -55,14 +55,30 @@ extension AppModel {
             theme: {
                 let p = ThemeManager.shared.resolved.palette
                 return PomofocusWidgetTheme(isDark: p.isDark, background: p.background, ink: p.ink,
-                                            secondaryInk: p.secondaryInk, line: p.line, accent: p.accent)
+                                            secondaryInk: p.secondaryInk, line: p.line, accent: p.accent,
+                                            id: ThemeManager.shared.themeID)
             }(),
-            nextTitle: !isBreathing && canAdvanceCycle ? nextActionTitle : nil
+            nextTitle: !isBreathing && canAdvanceCycle ? nextActionTitle : nil,
+            countdowns: countdowns
         )
 
         try? PomofocusWidgetSnapshotStore.save(snapshot)
         WidgetCenter.shared.reloadTimelines(ofKind: PomofocusWidgetSnapshot.kind)
+        CountdownWidgetRefresh.reloadIfChanged(snapshot)
         ControlCenterRefresh.reloadIfChanged(snapshot)
+    }
+}
+
+/// The countdown widget only needs a new timeline when the dates or the theme change, not
+/// on every timer save, so its daily reload budget isn't spent.
+@MainActor
+private enum CountdownWidgetRefresh {
+    static var lastShown: (countdowns: [PomofocusCountdown]?, theme: PomofocusWidgetTheme?)?
+
+    static func reloadIfChanged(_ snapshot: PomofocusWidgetSnapshot) {
+        if let last = lastShown, last.countdowns == snapshot.countdowns, last.theme == snapshot.theme { return }
+        lastShown = (snapshot.countdowns, snapshot.theme)
+        WidgetCenter.shared.reloadTimelines(ofKind: PomofocusWidgetSnapshot.countdownKind)
     }
 }
 

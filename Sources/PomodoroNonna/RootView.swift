@@ -130,6 +130,8 @@ struct RootView: View {
             }
             // pomofocus://focus, from a click on the desktop widget.
             if url.host == "focus" { selection = .focus }
+            // pomofocus://progress, from the Countdowns widget: the dashboard holds the card.
+            if url.host == "progress" { model.progressTab = 0; selection = .progress }
             NSApp.activate()
         }
         .sheet(isPresented: Binding(get: { model.needsOnboarding }, set: { _ in })) {

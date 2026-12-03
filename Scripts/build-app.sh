@@ -65,7 +65,10 @@ cp "$PROJECT_DIR/Resources/AppIcon.icns" "$TEMP_APP_DIR/Contents/Resources/AppIc
 cp "$PROJECT_DIR"/Resources/Sounds/*.m4a "$TEMP_APP_DIR/Contents/Resources/"
 # The London theme's skyline layers (made by Scripts/london/render.sh).
 cp "$PROJECT_DIR"/Resources/London/*.png "$TEMP_APP_DIR/Contents/Resources/"
-# Licensed audio (the focus reset's meditation music) ships inside the app but isn't in
+# Open-source fonts (SIL Open Font License) for Your Year in Focus, with their licences.
+mkdir -p "$TEMP_APP_DIR/Contents/Resources/Fonts"
+cp "$PROJECT_DIR"/Resources/Fonts/* "$TEMP_APP_DIR/Contents/Resources/Fonts/"
+# Licensed audio (the focus reset's meditation music, the year's jazz) ships inside the app but isn't in
 # the public repo. Builds without it just don't offer that option.
 for licensed in "$PROJECT_DIR"/Resources/Licensed/*.m4a(N); do
   cp "$licensed" "$TEMP_APP_DIR/Contents/Resources/"

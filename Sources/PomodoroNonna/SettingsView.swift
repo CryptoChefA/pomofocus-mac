@@ -338,30 +338,40 @@ struct SettingsView: View {
     }
 
     private var widgetSettings: some View {
-        SettingsCard(title: "Desktop widget", icon: "rectangle.3.group") {
-            HStack(alignment: .top, spacing: 11) {
-                Image(systemName: "square.grid.2x2")
-                    .foregroundStyle(NonnaTheme.ink)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Small, medium and large")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(NonnaTheme.ink)
-                    Text("A live timer with a progress band.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(NonnaTheme.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        SettingsCard(title: "Widgets", icon: "rectangle.3.group") {
+            widgetRow(icon: "timer", title: "Pomofocus",
+                      detail: "A live timer with a progress band. Small, medium and large.")
+            widgetRow(icon: StatWidget.countdowns.icon, title: "Countdowns",
+                      detail: model.countdowns.isEmpty
+                          ? "Days left to your dates. Add dates from the Countdowns card in Progress."
+                          : "Days left to your \(model.countdowns.count) date\(model.countdowns.count == 1 ? "" : "s"), soonest first. Small, medium and large.")
 
             Divider().overlay(NonnaTheme.line)
 
             VStack(alignment: .leading, spacing: 7) {
                 Label("Right-click the desktop, or open Notification Center", systemImage: "1.circle")
                 Label("Choose Edit Widgets and search for Pomofocus", systemImage: "2.circle")
-                Label("Choose a size and add it to the desktop or sidebar", systemImage: "3.circle")
+                Label("Pick Pomofocus or Countdowns, choose a size and add it", systemImage: "3.circle")
             }
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(NonnaTheme.secondaryInk)
+        }
+    }
+
+    private func widgetRow(icon: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: icon)
+                .foregroundStyle(NonnaTheme.terracotta)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NonnaTheme.ink)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 
 enum YearPrompt {
     /// The last year whose wrap-up banner was opened or dismissed.
@@ -25,6 +26,57 @@ extension Int {
     }
 }
 
+// MARK: - The notification
+
+/// Once a year, when the wrap-up opens in December: "Your Pomofocus Wrapped is available".
+/// Clicking it opens the year. Other Pomofocus notifications keep their usual behaviour.
+final class YearNotifications: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = YearNotifications()
+    static let prefix = "year.ready"
+    static let sentKey = "year.notifiedYear"
+    @MainActor weak var model: AppModel?
+
+    @MainActor func start(model: AppModel) {
+        self.model = model
+        UNUserNotificationCenter.current().delegate = self
+        announceIfReady()
+    }
+
+    @MainActor func announceIfReady(now: Date = Date()) {
+        guard let model, let year = YearReplay.wrapUpYear(for: now),
+              UserDefaults.standard.integer(forKey: Self.sentKey) != year,
+              model.yearReplay(year).hasFocus else { return }
+        UserDefaults.standard.set(year, forKey: Self.sentKey)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Your Pomofocus Wrapped is available"
+            content.body = "Your \(String(year)) in focus is ready to watch."
+            content.userInfo = ["year": year]
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(Self.prefix).\(year)", content: content, trigger: nil))
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let year = response.notification.request.content.userInfo["year"] as? Int
+        if let year {
+            Task { @MainActor in
+                NSApp.activate()
+                self.model?.yearSheet = year
+            }
+        }
+        completionHandler()
+    }
+
+    /// Shows the year banner even with Pomofocus in front; the rest stay as before.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(notification.request.identifier.hasPrefix(Self.prefix) ? [.banner, .sound] : [])
+    }
+}
+
 // MARK: - Ways in
 
 /// In December and early January, once: the year is ready to look back on.
@@ -37,9 +89,9 @@ struct YearReadyBanner: View {
         if model.status == .idle, let year = YearReplay.wrapUpYear(for: Date()), seenYear != year,
            model.yearReplay(year).hasFocus {
             HStack(spacing: 12) {
-                Image(systemName: "rectangle.stack")
+                Image(systemName: "play.rectangle.fill")
                     .foregroundStyle(NonnaTheme.terracotta)
-                Text("Your \(String(year)) in focus is ready")
+                Text("Your \(String(year)) in focus is ready to watch")
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
                 Button("Open") {
@@ -76,7 +128,7 @@ struct YearDashboardRow: View {
         let finished = YearReplay.wrapUpYear(for: Date()) != nil
         NonnaCard(padding: 18) {
             HStack(spacing: 14) {
-                Image(systemName: "rectangle.stack")
+                Image(systemName: "play.rectangle.fill")
                     .font(.system(size: 16))
                     .foregroundStyle(NonnaTheme.terracotta)
                     .frame(width: 34, height: 34)
@@ -98,4 +150,4 @@ struct YearDashboardRow: View {
     }
 }
 
-// The disc itself, the player and the cover live in YearDVD.swift.
+// The profiles, title page, player and poster live in YearScreening.swift.

@@ -36,7 +36,7 @@ private struct PomofocusProvider: TimelineProvider {
 
 /// The widget's colours: the app's chosen theme when it has shared one, otherwise the
 /// original graphite and gold.
-private struct WidgetPalette {
+struct WidgetPalette {
     let isDark: Bool
     let black: Color
     let white: Color
@@ -398,6 +398,7 @@ private struct PomofocusTimerWidget: Widget {
 struct PomofocusWidgetBundle: WidgetBundle {
     var body: some Widget {
         PomofocusTimerWidget()
+        PomofocusCountdownWidget()
         if #available(macOS 26.0, *) {
             TimerControl()
             EndSessionControl()

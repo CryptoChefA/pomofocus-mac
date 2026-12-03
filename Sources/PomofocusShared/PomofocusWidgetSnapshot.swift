@@ -42,19 +42,24 @@ public struct PomofocusWidgetTheme: Codable, Equatable, Sendable {
     public var secondaryInk: String
     public var line: String
     public var accent: String
+    /// Which theme, so the countdown widget can match its numerals. Missing in older files.
+    public var id: String?
 
-    public init(isDark: Bool, background: String, ink: String, secondaryInk: String, line: String, accent: String) {
+    public init(isDark: Bool, background: String, ink: String, secondaryInk: String, line: String, accent: String,
+                id: String? = nil) {
         self.isDark = isDark
         self.background = background
         self.ink = ink
         self.secondaryInk = secondaryInk
         self.line = line
         self.accent = accent
+        self.id = id
     }
 }
 
 public struct PomofocusWidgetSnapshot: Codable, Equatable, Sendable {
     public static let kind = "PomofocusTimerWidget"
+    public static let countdownKind = "PomofocusCountdownWidget"
 
     public var phase: PomofocusWidgetPhase
     public var status: PomofocusWidgetStatus
@@ -75,6 +80,8 @@ public struct PomofocusWidgetSnapshot: Codable, Equatable, Sendable {
     /// The label for moving on ("Next: 5 min break") when a block has ended and the next
     /// is waiting; nil otherwise. Missing in older files.
     public var nextTitle: String?
+    /// Dates being counted down to, for the countdown widget. Missing in older files.
+    public var countdowns: [PomofocusCountdown]?
 
     public init(
         phase: PomofocusWidgetPhase,
@@ -92,7 +99,8 @@ public struct PomofocusWidgetSnapshot: Codable, Equatable, Sendable {
         cycleTotal: Int,
         todayFocusSeconds: Int,
         theme: PomofocusWidgetTheme? = nil,
-        nextTitle: String? = nil
+        nextTitle: String? = nil,
+        countdowns: [PomofocusCountdown]? = nil
     ) {
         self.phase = phase
         self.status = status
@@ -110,6 +118,7 @@ public struct PomofocusWidgetSnapshot: Codable, Equatable, Sendable {
         self.todayFocusSeconds = todayFocusSeconds
         self.theme = theme
         self.nextTitle = nextTitle
+        self.countdowns = countdowns
     }
 
     public static let placeholder = PomofocusWidgetSnapshot(
