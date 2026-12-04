@@ -170,11 +170,9 @@ struct RootView: View {
                     .closesOnClickOutside { model.weekSheetStart = nil }
             }
         }
-        .sheet(isPresented: Binding(get: { model.yearSheet != nil }, set: { if !$0 { model.yearSheet = nil } })) {
-            if let year = model.yearSheet {
-                YearSheet(year: year) { model.yearSheet = nil }
-                    .environment(model)
-            }
+        // The year plays full screen, over everything, in its own window.
+        .onChange(of: model.yearSheet, initial: true) { _, year in
+            if let year { YearTheater.shared.open(year: year, model: model) }
         }
         .sheet(isPresented: Bindable(model).showsMoodCheckIn) {
             MoodCheckInSheet { model.showsMoodCheckIn = false }

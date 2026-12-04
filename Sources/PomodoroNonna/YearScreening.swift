@@ -96,6 +96,20 @@ enum YearProfile: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Measured from each track; Quiet keeps time on a steady 100 BPM grid of its own.
+    var tempo: YearTempo {
+        switch self {
+        case .lateSet: YearTempo(bpm: 84, downbeat: 2.5)
+        case .afterDark: YearTempo(bpm: 125, downbeat: 1.656)
+        case .quiet: YearTempo(bpm: 100, downbeat: 0)
+        }
+    }
+
+    /// Firework colours: the profile's own, white, and a warm gold.
+    var sparks: [NSColor] {
+        [NSColor(accent), NSColor(white: 1, alpha: 1), NSColor(red: 1, green: 0.8, blue: 0.4, alpha: 1)]
+    }
+
     /// Pixabay asks for this line wherever its music plays.
     var credit: String? {
         switch self {
@@ -217,6 +231,7 @@ private struct YearIntro: View {
     let onDone: () -> Void
     @State private var stage = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(YearShow.self) private var show
 
     var body: some View {
         ZStack {
@@ -246,12 +261,20 @@ private struct YearIntro: View {
         }
         .task {
             if reduceMotion { stage = 3; onDone(); return }
-            withAnimation(.easeIn(duration: 0.55)) { stage = 1 }
-            try? await Task.sleep(for: .seconds(0.45))
-            withAnimation(.easeOut(duration: 1.3)) { stage = 2 }
-            try? await Task.sleep(for: .seconds(1.9))
-            withAnimation(.easeIn(duration: 0.5)) { stage = 3 }
-            try? await Task.sleep(for: .seconds(0.5))
+            // The tile flies at the camera, the title slams in on the song's first downbeat,
+            // holds for a bar, and the title page cuts in on the next one.
+            let music = show.music
+            withAnimation(.easeIn(duration: 0.5)) { stage = 1 }
+            try? await Task.sleep(for: .seconds(music?.cutDelay(minimum: 0.5) ?? 0.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(duration: 0.55, bounce: 0.32)) { stage = 2 }
+            show.flash += 1
+            show.burst()
+            let hold = music?.cutDelay(minimum: max(1.8, (music?.tempo.bar ?? 2) - 0.2)) ?? 2.2
+            try? await Task.sleep(for: .seconds(max(0, hold - 0.4)))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.4)) { stage = 3 }
+            try? await Task.sleep(for: .seconds(0.4))
             guard !Task.isCancelled else { return }
             onDone()
         }
@@ -337,8 +360,10 @@ struct YearSheet: View {
 
     @AppStorage("year.music") private var musicOn = true
     @AppStorage("year.profile") private var lastProfile = ""
+    @Environment(YearShow.self) private var show
     @State private var profile: YearProfile = .lateSet
-    @State private var music: YearMusic?
+    /// How long the current episode runs: its length, stretched to end on a downbeat.
+    @State private var cutLength: Double = 9
     @State private var screen: YearScreen = .profiles
     @State private var watched: Set<Int> = []
     @State private var resumeAt: Int?
@@ -366,29 +391,31 @@ struct YearSheet: View {
                     .transition(.opacity)
             case .intro:
                 YearIntro(profile: profile, year: year) {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.6)) { screen = .home }
+                    show.flash += 1
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { screen = .home }
                 }
             case .home:
                 YearHome(replay: replay, finished: finished, episodes: episodes, watched: watched, resumeAt: resumeAt,
-                         profile: profile, musicOn: $musicOn, hasMusic: music?.available ?? false, saved: saved,
+                         profile: profile, musicOn: $musicOn, hasMusic: show.music?.available ?? false, saved: saved,
                          onPlay: { play($0, episodes: episodes) }, onQuiz: { go(.quiz) }, onCredits: { go(.credits) },
                          onPoster: savePoster, onProfiles: { go(.profiles) }, onClose: onClose)
-                    .transition(.opacity)
+                    .transition(.yearCut)
             case .episode(let index):
                 if index < episodes.count {
                     YearPlayer(episode: episodes[index], index: index, count: episodes.count, replay: replay,
-                               paused: paused, started: runStart, banked: banked, musicOn: $musicOn,
-                               hasMusic: music?.available ?? false,
+                               length: cutLength, paused: paused, started: runStart, banked: banked, musicOn: $musicOn,
+                               hasMusic: show.music?.available ?? false,
                                onPause: togglePause, onStep: { step($0, episodes: episodes) },
                                onBack: { go(.home) })
                         .id(index)
-                        .transition(.opacity)
+                        .transition(.yearCut)
                 }
             case .quiz:
-                YearQuiz(replay: replay) { go(.home) }.transition(.opacity)
+                YearQuiz(replay: replay) { go(.home) }.transition(.yearCut)
             case .credits:
-                YearCredits(replay: replay, finished: finished, profile: profile) { go(.home) }.transition(.opacity)
+                YearCredits(replay: replay, finished: finished, profile: profile) { go(.home) }.transition(.yearCut)
             }
+            CutFlash(trigger: show.flash, color: show.accent)
         }
         .frame(width: 960, height: 600)
         .clipped()
@@ -404,9 +431,12 @@ struct YearSheet: View {
         }
         .onDisappear {
             advance?.cancel()
-            music?.stop(over: 0.2)
+            show.music?.stop(over: 0.2)
         }
-        .onChange(of: musicOn) { _, on in on ? music?.play() : music?.stop() }
+        .onChange(of: musicOn) { _, on in
+            on ? show.music?.play() : show.music?.stop()
+            show.pulsing = on && !paused
+        }
     }
 
     private func key(_ key: KeyEquivalent, episodes: [Episode]) -> Bool {
@@ -428,9 +458,12 @@ struct YearSheet: View {
         profile = picked
         lastProfile = picked.rawValue
         YearLook.accent = picked.accent
-        music?.stop(over: 0.3)
-        let music = YearMusic(file: picked.music)
-        self.music = music
+        show.music?.stop(over: 0.3)
+        let music = YearMusic(file: picked.music, tempo: picked.tempo)
+        show.music = music
+        show.accent = picked.accent
+        show.fireworkColors = picked.sparks
+        show.pulsing = musicOn
         if musicOn { music.play() }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { screen = .intro }
     }
@@ -444,11 +477,17 @@ struct YearSheet: View {
     private func play(_ index: Int, episodes: [Episode]) {
         guard index >= 0, index < episodes.count else { return }
         advance?.cancel()
+        if paused { show.music?.hold(false) }
         paused = false
+        show.pulsing = musicOn
         banked = 0
         runStart = Date()
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) { screen = .episode(index) }
-        schedule(index, after: episodes[index].length, episodes: episodes)
+        // Each episode runs its length, then a little more so the next cut lands on a downbeat.
+        cutLength = show.music?.cutDelay(minimum: episodes[index].length - 0.3) ?? episodes[index].length
+        show.timing = show.music?.timing() ?? YearTiming()
+        show.flash += 1
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { screen = .episode(index) }
+        schedule(index, after: cutLength, episodes: episodes)
     }
 
     private func schedule(_ index: Int, after seconds: Double, episodes: [Episode]) {
@@ -481,15 +520,21 @@ struct YearSheet: View {
     private func togglePause() {
         guard case .episode(let index) = screen else { return }
         let episodes = Episode.all(for: replay)
+        // The song pauses with the show, so the cut after resuming still lands on the beat.
         if paused {
             paused = false
+            show.music?.hold(false)
+            show.pulsing = musicOn
             runStart = Date()
-            schedule(index, after: episodes[index].length - banked, episodes: episodes)
+            schedule(index, after: cutLength - banked, episodes: episodes)
         } else {
             advance?.cancel()
             banked += Date().timeIntervalSince(runStart)
             paused = true
+            show.music?.hold(true)
+            show.pulsing = false
         }
+        _ = episodes
     }
 
     @MainActor private func savePoster() {
@@ -504,44 +549,6 @@ struct YearSheet: View {
             guard response == .OK, let url = panel.url else { return }
             try? png.write(to: url)
             Task { @MainActor in saved = true }
-        }
-    }
-}
-
-// MARK: - Music
-
-/// The jazz loop under the title page and the episodes. Ships only in release builds
-/// (it isn't in the public repo); without it the year plays silently.
-@MainActor
-final class YearMusic {
-    private var player: AVAudioPlayer?
-    private var pending: Task<Void, Never>?
-
-    init(file: String?) {
-        guard let file, let url = Bundle.main.url(forResource: file, withExtension: "m4a") else { return }
-        player = try? AVAudioPlayer(contentsOf: url)
-        player?.numberOfLoops = -1
-        player?.volume = 0
-        player?.prepareToPlay()
-    }
-
-    var available: Bool { player != nil }
-
-    func play() {
-        guard let player else { return }
-        pending?.cancel()
-        if !player.isPlaying { player.play() }
-        player.setVolume(0.45, fadeDuration: 1.6)
-    }
-
-    func stop(over seconds: Double = 0.7) {
-        guard let player else { return }
-        player.setVolume(0, fadeDuration: seconds)
-        pending?.cancel()
-        pending = Task { [weak player] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            player?.pause()
         }
     }
 }
@@ -907,6 +914,7 @@ private struct YearPlayer: View {
     let index: Int
     let count: Int
     let replay: YearReplay
+    let length: Double
     let paused: Bool
     let started: Date
     let banked: Double
@@ -925,7 +933,7 @@ private struct YearPlayer: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             TitleCard(number: index + 1, title: episode.title)
             chrome.opacity(controls || paused ? 1 : 0).animation(.easeOut(duration: 0.25), value: controls || paused)
-            NextEpisodeButton(length: episode.length, paused: paused, started: started, banked: banked,
+            NextEpisodeButton(length: length, paused: paused, started: started, banked: banked,
                               last: index + 1 == count) { onStep(1) }
         }
         .contentShape(Rectangle())
@@ -959,7 +967,7 @@ private struct YearPlayer: View {
             .background(LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom).frame(height: 110), alignment: .top)
             Spacer()
             VStack(spacing: 12) {
-                Scrubber(length: episode.length, paused: paused, started: started, banked: banked)
+                Scrubber(length: length, paused: paused, started: started, banked: banked)
                 HStack(spacing: 22) {
                     control(paused ? "play.fill" : "pause.fill", help: paused ? "Play" : "Pause", action: onPause)
                     control("backward.end.fill", help: "Previous episode") { onStep(-1) }
@@ -1096,6 +1104,7 @@ private struct CountUp: View, @preconcurrency Animatable {
     var body: some View { Text(format(Int(value.rounded()))) }
 }
 
+/// Lines land on the beat: in from a little large and out of focus, settling with a spring.
 private struct Reveal: ViewModifier {
     let shown: Bool
     let delay: Double
@@ -1104,8 +1113,47 @@ private struct Reveal: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 12)
-            .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.7).delay(delay), value: shown)
+            .scaleEffect(shown || reduceMotion ? 1 : 1.12, anchor: .leading)
+            .blur(radius: shown || reduceMotion ? 0 : 10)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.28).delay(delay), value: shown)
+    }
+}
+
+/// How screens cut: the new one pushes in out of a blur, the old one falls back into it.
+private struct CutModifier: ViewModifier {
+    let scale: CGFloat
+    let blur: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(scale).blur(radius: blur).opacity(opacity)
+    }
+}
+
+extension AnyTransition {
+    fileprivate static var yearCut: AnyTransition {
+        .asymmetric(insertion: .modifier(active: CutModifier(scale: 1.08, blur: 18, opacity: 0), identity: CutModifier(scale: 1, blur: 0, opacity: 1)),
+                    removal: .modifier(active: CutModifier(scale: 0.94, blur: 12, opacity: 0), identity: CutModifier(scale: 1, blur: 0, opacity: 1)))
+    }
+}
+
+/// A quick flash of light on every cut.
+private struct CutFlash: View {
+    let trigger: Int
+    let color: Color
+    @State private var level = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RadialGradient(colors: [Color.white.opacity(0.9), color.opacity(0.6), color.opacity(0)], center: .center, startRadius: 0, endRadius: 700)
+            .opacity(level)
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
+            .onChange(of: trigger) {
+                guard !reduceMotion else { return }
+                level = 0.32
+                withAnimation(.easeOut(duration: 0.5)) { level = 0 }
+            }
     }
 }
 
@@ -1131,6 +1179,7 @@ private struct EpisodeContent: View {
     let replay: YearReplay
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(YearShow.self) private var show
 
     var body: some View {
         Group {
@@ -1149,11 +1198,24 @@ private struct EpisodeContent: View {
         .padding(.horizontal, 64)
         .padding(.top, 150)
         .onAppear {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 1.8).delay(0.4)) { shown = true }
+            // Counters start on the next beat and land on a downbeat.
+            let t = show.timing
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: max(0.8, t.land - t.offset)).delay(t.offset)) { shown = true }
+        }
+        .task {
+            guard !reduceMotion, episode == .hours || episode == .type else { return }
+            try? await Task.sleep(for: .seconds(show.timing.land))
+            guard !Task.isCancelled else { return }
+            show.flash += 1
+            show.burst()
         }
     }
 
-    private func reveal(_ step: Double) -> Reveal { Reveal(shown: shown, delay: 0.5 + step * 0.4) }
+    /// Steps were tenths of half a second; now each lands on the nearest beat (or half beat).
+    private func reveal(_ step: Double) -> Reveal {
+        let t = show.timing
+        return Reveal(shown: shown, delay: t.at((step * 0.4 / t.step).rounded()))
+    }
 
     private func big(_ size: CGFloat) -> Font { YearLook.display(size) }
 
@@ -1395,9 +1457,10 @@ private struct EpisodeContent: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.top, -7)
-                .scaleEffect(shown || reduceMotion ? 1 : 1.12, anchor: .leading)
+                .scaleEffect(shown || reduceMotion ? 1 : 1.6, anchor: .leading)
+                .blur(radius: shown || reduceMotion ? 0 : 16)
                 .opacity(shown ? 1 : 0)
-                .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 1.4).delay(1.3), value: shown)
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.5, bounce: 0.3).delay(show.timing.land), value: shown)
             body(type.line, size: 18).modifier(reveal(2.6))
             HStack(spacing: 0) {
                 ForEach(traits, id: \.0) { name, value in stat(name, value) }
@@ -1567,6 +1630,7 @@ private struct YearQuiz: View {
     let replay: YearReplay
     let onDone: () -> Void
     @State private var picked: Int?
+    @Environment(YearShow.self) private var show
 
     var body: some View {
         let guesses = replay.hourGuesses ?? []
@@ -1612,6 +1676,7 @@ private struct YearQuiz: View {
         return Button {
             if picked == nil {
                 picked = index
+                if right { show.burst() }
                 NSHapticFeedbackManager.defaultPerformer.perform(right ? .levelChange : .generic, performanceTime: .now)
             }
         } label: {
@@ -1638,6 +1703,7 @@ private struct YearCredits: View {
     let onDone: () -> Void
     @State private var rolled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(YearShow.self) private var show
 
     private var entries: [(String, String)] {
         var list: [(String, String)] = [("Starring", "You")]
@@ -1683,7 +1749,13 @@ private struct YearCredits: View {
             .task {
                 let duration = reduceMotion ? 0.01 : 4 + Double(entries.count) * 2
                 withAnimation(.linear(duration: duration)) { rolled = true }
-                try? await Task.sleep(for: .seconds(duration + (reduceMotion ? 8 : 1.5)))
+                if !reduceMotion {
+                    try? await Task.sleep(for: .seconds(show.music?.cutDelay(minimum: 0.3) ?? 0.5))
+                    show.burst()
+                    try? await Task.sleep(for: .seconds(show.music?.cutDelay(minimum: 2.5) ?? 3))
+                    show.burst()
+                }
+                try? await Task.sleep(for: .seconds(duration + (reduceMotion ? 8 : 1.5) - (reduceMotion ? 0 : 3)))
                 guard !Task.isCancelled else { return }
                 onDone()
             }

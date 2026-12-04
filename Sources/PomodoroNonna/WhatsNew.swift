@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.25.1", [
+            Item(icon: "sparkles", title: "Your year, full screen", detail: "Your Year in Focus now fills the screen and dims everything behind it. Episodes cut on the beat of the music, and fireworks go off for the big moments."),
+        ]),
         ("0.25.0", [
             Item(icon: "play.rectangle.fill", title: "Your year, ready to watch", detail: "Your Year in Focus is rebuilt. Pick a profile, each with its own soundtrack, then watch your year as episodes: your hours, your days, your best month, your top lists and your focus type. Save a poster of it to share. In December you'll get a notification when it's ready."),
             Item(icon: "calendar.badge.clock", title: "Countdowns", detail: "Add exams, deadlines and trips to the new Countdowns card in Progress. Each shows the days left and when it's due, and on the last day it counts down to the second. It takes the colours of your theme."),
