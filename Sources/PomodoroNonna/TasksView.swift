@@ -109,7 +109,7 @@ struct TasksView: View {
             }
         }
         .sheet(isPresented: $showingNewList) {
-            NewTaskView().environment(model)
+            NewTaskView(onUse: { scope = .list($0) }).environment(model)
         }
         .sheet(isPresented: $showsWriteItOut) {
             WriteItOutSheet(scope: scope) { showsWriteItOut = false }
@@ -725,7 +725,6 @@ private struct NewTodoSheet: View {
     @Environment(AppModel.self) private var model
     @State private var makingList = false
     @State private var newListName = ""
-    @FocusState private var listNameFocused: Bool
     @State private var title = ""
     @State private var listID: UUID?
     @State private var minutes: Int?
@@ -770,16 +769,22 @@ private struct NewTodoSheet: View {
                     if simple {
                         EmptyView()
                     } else if makingList {
-                        TextField("List name", text: $newListName)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 160)
-                            .focused($listNameFocused)
-                            .onSubmit(createList)
-                            .onExitCommand { makingList = false }
+                        CompletingField(
+                            text: $newListName,
+                            placeholder: "List name",
+                            suggest: { typed in ListCompletion.suggestion(for: typed, among: model.tasks.map(\.name)) },
+                            focusOnAppear: true,
+                            onSubmit: createList,
+                            onEscape: { makingList = false }
+                        )
+                        .frame(width: 150, height: 18)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(NonnaTheme.paper, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(NonnaTheme.strongLine, lineWidth: 0.8) }
                     } else {
                         Button {
                             makingList = true
-                            listNameFocused = true
                         } label: {
                             Label("New list", systemImage: "plus")
                                 .font(.system(size: 12, weight: .medium))

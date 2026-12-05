@@ -32,6 +32,7 @@ After installing, Pomofocus updates itself.
 
 - Native SwiftUI macOS app and menu-bar timer with a live progress ring and countdown
 - A welcome with your name on launch and a short kind note under it (turn the note off in Settings)
+- Names finish as you type, like a search box: in New list and in "What are you working on?", the rest of a list, task or earlier focus shows in grey and Tab takes it; New list shows matching lists, each with a delete button
 - Four places: Focus, Tasks, Progress and Settings, in a sidebar that hides until the pointer reaches the window's left edge
 - Progress: a Dashboard of stat widgets you drag in from a side panel, move, and resize (small to extra large) by hovering for the size picker or dragging a corner, with as many named dashboards as you like, an Everything dashboard with every widget (including Averages and Records), and Mood, History and Your plan tabs. The board rearranges into fewer columns in a narrow window
 - Small, medium and large desktop and sidebar widgets with a live timer, a gold progress band, and buttons to start, pause, resume, skip a break or end a session
@@ -156,6 +157,8 @@ swiftc Sources/PomofocusShared/PomofocusCountdown.swift Tests/CountdownCheck/mai
 .build/checks/countdown-check
 swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
 .build/checks/group-check
+swiftc Sources/PomodoroNonna/ListCompletion.swift Tests/ListCompletionCheck/main.swift -o .build/checks/list-completion-check
+.build/checks/list-completion-check
 swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 ```
@@ -184,6 +187,7 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCount
 - `WeeklyTotals.swift`: focus per calendar week for the Hours by week chart in Progress
 - `ScreenGlow.swift`: the silent end-of-block glow around every screen
 - `PeakHours.swift`: when you focus best, hour by hour
+- `ListCompletion.swift` and `CompletingField.swift`: finishing a list name as you type (Tab takes it), and the matching lists with a delete button under New list (the pure part is checked by Tests/ListCompletionCheck)
 - `FocusAverages.swift`: averages and personal bests for the Averages and Records widgets
 - `FocusCoach.swift`: the brain dump
 - `ThinScrollBars.swift`: the slim scroll bar used in every scroll view

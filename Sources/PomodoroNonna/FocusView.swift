@@ -829,34 +829,74 @@ struct QuietClock: View {
     }
 }
 
+/// The New list sheet. Typing finishes the name of a list you already have (Tab takes it),
+/// and lists that match show underneath, so you add to one instead of making a copy.
 struct NewTaskView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var color = "BDA56F"
+    /// What using an existing list does; by default it becomes the timer's list.
+    var onUse: ((UUID) -> Void)?
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var existing: FocusTask? {
+        let lists = model.tasks
+        return ListCompletion.existing(name, among: lists.map(\.name)).map { lists[$0] }
+    }
 
     var body: some View {
+        let existing = self.existing
         VStack(alignment: .leading, spacing: 22) {
             SectionHeading(title: "New list")
-            TextField("List name, like a course or project", text: $name)
-                .font(.system(size: 18, weight: .semibold, design: .default))
-                .textFieldStyle(.roundedBorder)
-            ListColorPicker(hex: $color, size: 28)
+            VStack(alignment: .leading, spacing: 8) {
+                CompletingField(
+                    text: $name,
+                    placeholder: "List name, like a course or project",
+                    font: .systemFont(ofSize: 18, weight: .semibold),
+                    suggest: { typed in ListCompletion.suggestion(for: typed, among: model.tasks.map(\.name)) },
+                    focusOnAppear: true,
+                    onSubmit: submit
+                )
+                .frame(height: 24)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(NonnaTheme.paper, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(NonnaTheme.strongLine, lineWidth: 0.8) }
+                ListSuggestions(query: name) { use($0.id) }
+            }
+            if existing == nil {
+                ListColorPicker(hex: $color, size: 28)
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(NonnaButtonStyle(prominent: false))
-                Button("Create list") {
-                    model.addTask(name: name, colorHex: color)
-                    dismiss()
-                }
-                .buttonStyle(NonnaButtonStyle())
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(existing.map { "Use \($0.name)" } ?? "Create list", action: submit)
+                    .buttonStyle(NonnaButtonStyle())
+                    .disabled(trimmed.isEmpty)
             }
         }
         .padding(28)
         .frame(width: 490)
         .background(NonnaTheme.cream)
+    }
+
+    /// Return and the button: an existing name opens that list, a new one is made.
+    private func submit() {
+        guard !trimmed.isEmpty else { return }
+        if let existing {
+            use(existing.id)
+        } else {
+            model.addTask(name: trimmed, colorHex: color)
+            dismiss()
+        }
+    }
+
+    private func use(_ id: UUID) {
+        if let onUse { onUse(id) } else { model.selectList(id) }
+        dismiss()
     }
 }
 

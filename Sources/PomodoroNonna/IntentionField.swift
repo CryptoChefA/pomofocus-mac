@@ -13,12 +13,87 @@ struct IntentionField: View {
     @FocusState private var focused: Bool
     @State private var commits = 0
     @State private var justCommitted = false
+    /// The pill's AppKit field reports focus here; @FocusState only follows SwiftUI fields.
+    @State private var editing = false
+    @State private var focusRequests = 0
+
+    private var isFocused: Bool { style == .pill ? editing : focused }
 
     private var accent: Color { NonnaTheme.terracotta }
 
     var body: some View {
         @Bindable var model = model
-        let field = ZStack(alignment: .leading) {
+        let field = Group {
+            if style == .pill {
+                completingField
+            } else {
+                plainField
+            }
+        }
+        .tint(accent)
+
+        Group {
+            switch style {
+            case .pill: pill(field)
+            case .underline: underline(field)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isFocused)
+        .animation(.easeOut(duration: 0.35), value: justCommitted)
+    }
+
+    /// Finishes what you type from your open tasks, then your lists, then what you've focused
+    /// on before. Tab takes it: a task gets linked, a list or an earlier focus picks its list.
+    private var completingField: some View {
+        @Bindable var model = model
+        return CompletingField(
+            text: $model.intention,
+            placeholder: "What are you working on?",
+            font: .systemFont(ofSize: 15, weight: .medium),
+            suggest: { typed in ListCompletion.firstSuggestion(for: typed, among: candidates.map(\.text)) },
+            onSubmit: commit,
+            onAccept: accept,
+            onFocusChange: { editing = $0 },
+            textColor: justCommitted ? accent : NonnaTheme.ink,
+            isEnabled: model.phase == .focus,
+            resignsOnSubmit: true,
+            focusRequest: focusRequests
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private struct Candidate {
+        let text: String
+        var todo: UUID?
+        var list: UUID?
+    }
+
+    private var candidates: [Candidate] {
+        let lists = model.tasks
+        let tasks = model.todos.filter { !$0.isDone }.sorted(by: TodoItem.dueOrder)
+            .map { Candidate(text: $0.title, todo: $0.id, list: $0.listID) }
+        var seen = Set<String>()
+        let earlier = model.sessions.sorted { $0.startedAt > $1.startedAt }.prefix(400).compactMap { session -> Candidate? in
+            let text = session.intention.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, seen.insert(text.lowercased()).inserted else { return nil }
+            let list = session.taskID.flatMap { id in lists.contains { $0.id == id } ? id : nil }
+            return Candidate(text: text, list: list)
+        }
+        return tasks + lists.map { Candidate(text: $0.name, list: $0.id) } + earlier
+    }
+
+    private func accept(_ whole: String) {
+        guard let pick = candidates.first(where: { $0.text == whole }) else { return }
+        if let todo = pick.todo {
+            model.linkTodo(todo)
+        } else if let list = pick.list {
+            model.selectList(list)
+        }
+    }
+
+    private var plainField: some View {
+        @Bindable var model = model
+        return ZStack(alignment: .leading) {
             if model.intention.isEmpty {
                 Text(style == .pill ? "What are you working on?" : "e.g. Draft the opening section")
                     .foregroundStyle(NonnaTheme.secondaryInk.opacity(focused ? 0.45 : 0.62))
@@ -37,16 +112,6 @@ struct IntentionField: View {
                 .onSubmit { commit() }
                 .onExitCommand { focused = false }
         }
-        .tint(accent)
-
-        Group {
-            switch style {
-            case .pill: pill(field)
-            case .underline: underline(field)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: focused)
-        .animation(.easeOut(duration: 0.35), value: justCommitted)
     }
 
     /// Return: saves the intention with a glow. It never starts the timer.
@@ -72,7 +137,7 @@ struct IntentionField: View {
         HStack(spacing: 10) {
             Image(systemName: justCommitted ? "checkmark.circle.fill" : "pencil.line")
                 .font(.system(size: justCommitted ? 14 : 12, weight: .medium))
-                .foregroundStyle(focused || justCommitted ? accent : NonnaTheme.secondaryInk.opacity(0.7))
+                .foregroundStyle(isFocused || justCommitted ? accent : NonnaTheme.secondaryInk.opacity(0.7))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 16)
             field
@@ -82,19 +147,22 @@ struct IntentionField: View {
         .padding(.horizontal, 16)
         .frame(maxWidth: 460)
         .frame(height: 46)
-        .background(focused ? NonnaTheme.pane(NonnaTheme.paper, 0.9) : NonnaTheme.pane(NonnaTheme.raisedPaper, 0.82),
+        // The text box is one line tall; a click anywhere else in the pill puts the caret in it.
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture { focusRequests += 1 }
+        .background(isFocused ? NonnaTheme.pane(NonnaTheme.paper, 0.9) : NonnaTheme.pane(NonnaTheme.raisedPaper, 0.82),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .keyframeAnimator(initialValue: 0.0, trigger: commits) { content, glow in
             content
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(focused ? accent.opacity(0.55) : NonnaTheme.line, lineWidth: focused ? 1.2 : 0.8)
+                        .stroke(isFocused ? accent.opacity(0.55) : NonnaTheme.line, lineWidth: isFocused ? 1.2 : 0.8)
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(accent.opacity(glow), lineWidth: 1.5)
                 }
-                .shadow(color: accent.opacity((focused ? 0.16 : 0) + 0.45 * glow), radius: 10 + 12 * glow)
+                .shadow(color: accent.opacity((isFocused ? 0.16 : 0) + 0.45 * glow), radius: 10 + 12 * glow)
         } keyframes: { _ in
             LinearKeyframe(1.0, duration: 0.06)
             CubicKeyframe(0.0, duration: 0.7)
@@ -128,7 +196,7 @@ struct IntentionField: View {
 
     @ViewBuilder
     private var hint: some View {
-        if focused, !model.intention.isEmpty {
+        if isFocused, !model.intention.isEmpty {
             Text("↩ Save")
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .foregroundStyle(accent)
