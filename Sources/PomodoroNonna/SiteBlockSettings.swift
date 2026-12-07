@@ -19,11 +19,14 @@ struct SiteBlockSettingsCard: View {
                         .foregroundStyle(NonnaTheme.secondaryInk)
                 }
                 Spacer(minLength: 12)
-                Toggle("Block sites during focus", isOn: Binding(get: { blocker.enabled }, set: { blocker.enabled = $0 }))
+                Toggle("Block sites during focus", isOn: Binding(get: { blocker.enabled }, set: { blocker.setEnabled($0) }))
                     .toggleStyle(.switch)
                     .labelsHidden()
+                    .disabled(blocker.isLocked)
             }
             if blocker.enabled {
+                strictRow
+                if blocker.isLocked { StrictLockNote() }
                 Divider().overlay(NonnaTheme.line)
                 list
                 addRow
@@ -31,6 +34,23 @@ struct SiteBlockSettingsCard: View {
                 Divider().overlay(NonnaTheme.line)
                 access
             }
+        }
+    }
+
+    private var strictRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Strict")
+                    .font(.system(size: 12, weight: .medium))
+                Text("Once a focus block starts, you can't turn blocking off or remove sites until it ends")
+                    .font(.system(size: 10))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+            }
+            Spacer(minLength: 12)
+            Toggle("Strict", isOn: Binding(get: { blocker.strict }, set: { blocker.setStrict($0) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .disabled(blocker.isLocked)
         }
     }
 
@@ -53,7 +73,9 @@ struct SiteBlockSettingsCard: View {
                             .foregroundStyle(NonnaTheme.secondaryInk)
                     }
                     .buttonStyle(.plain)
-                    .help("Remove \(site)")
+                    .disabled(blocker.isLocked)
+                    .opacity(blocker.isLocked ? 0.3 : 1)
+                    .help(blocker.isLocked ? "Locked until this block ends" : "Remove \(site)")
                     .accessibilityLabel("Remove \(site)")
                 }
                 .padding(.vertical, 5)
@@ -134,5 +156,22 @@ struct SiteBlockSettingsCard: View {
                 }
             }
         }
+    }
+}
+
+/// "Locked until 12:53": the end of the block that strict mode is holding to.
+private struct StrictLockNote: View {
+    var body: some View {
+        Label(line, systemImage: "lock.fill")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(NonnaTheme.terracotta)
+    }
+
+    private var line: String {
+        if let model = AppModel.current, model.status == .running {
+            let end = Date().addingTimeInterval(TimeInterval(model.remainingSeconds))
+            return "Locked until \(end.formatted(date: .omitted, time: .shortened)), when this block ends."
+        }
+        return "Locked until this block ends."
     }
 }

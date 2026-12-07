@@ -33,6 +33,7 @@ final class SiteBlocker {
 
     private static let enabledKey = "blockSites"
     private static let sitesKey = "blockedSites"
+    private static let strictKey = "blockStrict"
 
     var enabled: Bool {
         didSet {
@@ -41,12 +42,17 @@ final class SiteBlocker {
         }
     }
     private(set) var sites: [String]
+    /// Strict: once a focus block starts, blocking can't be turned off and sites can't be
+    /// removed until the block ends.
+    var strict: Bool {
+        didSet { UserDefaults.standard.set(strict, forKey: Self.strictKey) }
+    }
     /// Browsers that said no to Pomofocus seeing their tabs.
     private(set) var refused: Set<String> = []
     /// Sites turned away during the current block.
     private(set) var turnedAway = 0
 
-    @ObservationIgnored private var blockActive = false
+    private(set) var blockActive = false
     @ObservationIgnored private var watching: NSObjectProtocol?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var checking = false
@@ -55,6 +61,7 @@ final class SiteBlocker {
     init() {
         let defaults = UserDefaults.standard
         enabled = defaults.bool(forKey: Self.enabledKey)
+        strict = defaults.bool(forKey: Self.strictKey)
         sites = (defaults.stringArray(forKey: Self.sitesKey) ?? []).compactMap(SiteBlocking.normalize)
     }
 
@@ -71,7 +78,21 @@ final class SiteBlocker {
         return true
     }
 
+    /// True while strict mode holds the list and switches until the block ends.
+    var isLocked: Bool { strict && shouldWatch }
+
+    func setEnabled(_ on: Bool) {
+        guard on || !isLocked else { return }
+        enabled = on
+    }
+
+    func setStrict(_ on: Bool) {
+        guard on || !isLocked else { return }
+        strict = on
+    }
+
     func remove(_ site: String) {
+        guard !isLocked else { return }
         sites.removeAll { $0 == site }
         save()
     }

@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.26.1", [
+            Item(icon: "lock", title: "Strict site blocking", detail: "In Settings, under Site blocking, turn on Strict. Once a focus block starts, you can't turn blocking off or remove sites until it ends."),
+        ]),
         ("0.26.0", [
             Item(icon: "person.3", title: "Crews", detail: "Start a crew from the people button on the Focus screen and send the link to a few friends. You see who's focusing right now and everyone's hours this week. Click the clap to cheer a friend on. Your crew sees your first name, your timer and your hours, never your tasks or notes."),
             Item(icon: "hand.raised", title: "Site blocking", detail: "In Settings, under Site blocking, list the sites that pull you away. During a focus block, Pomofocus turns them away in Safari, Chrome, Arc, Brave, Edge and Vivaldi. macOS asks once for each browser."),
