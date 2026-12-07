@@ -56,6 +56,7 @@ check(legacySettings.ambientSound == .off, "older settings default ambience to o
 check(legacySettings.ambientVolume == 0.32, "older settings receive the default ambience volume")
 check(legacySettings.breathingEnabled, "older settings default to the guided breathing ritual")
 check(legacySettings.overtimeReminderMinutes == 1, "older settings receive the one-minute overtime reminder")
+check(legacySettings.overtimeFasterAfterMinutes == 10, "older settings get the 30-second reminder after 10 minutes over")
 
 let legacyDisabledBreathing = try JSONDecoder().decode(
     NonnaSettings.self,

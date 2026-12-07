@@ -51,7 +51,7 @@ After installing, Pomofocus updates itself.
 - Custom focus, short-break, and long-break durations
 - Pause, resume, finish early, abandon, automatic breaks, and open-ended overtime
 - End session (⌘.) in every state, including breaks and the Next prompt: stops, keeps everything tracked and starts nothing new; Abandon asks before discarding
-- Configurable overtime reminder chime, with Next to go to the upcoming break
+- Configurable overtime reminder chime, with Next to go to the upcoming break; once a block is 10 minutes over (5 or 15, or off, in Settings) the chime comes every 30 seconds
 - Overtime alert: the time, status tag and menu-bar item flash red (steady red with Reduce Motion; can be turned off in Settings)
 - Break-complete reminder, with Next to start the next focus block
 - Skip break, which starts the next focus session right away
@@ -159,6 +159,8 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCount
 .build/checks/group-check
 swiftc Sources/PomodoroNonna/ListCompletion.swift Tests/ListCompletionCheck/main.swift -o .build/checks/list-completion-check
 .build/checks/list-completion-check
+swiftc Sources/PomodoroNonna/OvertimeReminder.swift Tests/OvertimeReminderCheck/main.swift -o .build/checks/overtime-reminder-check
+.build/checks/overtime-reminder-check
 swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 ```
@@ -188,6 +190,7 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCount
 - `ScreenGlow.swift`: the silent end-of-block glow around every screen
 - `PeakHours.swift`: when you focus best, hour by hour
 - `ListCompletion.swift` and `CompletingField.swift`: finishing a list name as you type (Tab takes it), and the matching lists with a delete button under New list (the pure part is checked by Tests/ListCompletionCheck)
+- `OvertimeReminder.swift`: when the overtime chime and glow are due, including the 30-second stage (checked by Tests/OvertimeReminderCheck)
 - `FocusAverages.swift`: averages and personal bests for the Averages and Records widgets
 - `FocusCoach.swift`: the brain dump
 - `ThinScrollBars.swift`: the slim scroll bar used in every scroll view

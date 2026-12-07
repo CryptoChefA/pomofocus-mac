@@ -169,6 +169,15 @@ struct SettingsView: View {
                 step: 1,
                 binding: settingsBinding(\.overtimeReminderMinutes)
             )
+            if model.settings.overtimeReminderMinutes > 0 {
+                StepperRow(
+                    title: "Remind every 30s",
+                    value: model.settings.overtimeFasterAfterMinutes == 0 ? "Off" : "After \(model.settings.overtimeFasterAfterMinutes)m over",
+                    range: 0...15,
+                    step: 5,
+                    binding: settingsBinding(\.overtimeFasterAfterMinutes)
+                )
+            }
             ToggleRow(
                 title: "Pause when I'm away",
                 subtitle: "Stop counting when your Mac is locked or asleep, or sits idle while a timer runs over. A block still counts up to its bell, and you can count the rest when you're back.",

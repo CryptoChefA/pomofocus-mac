@@ -241,6 +241,8 @@ struct NonnaSettings: Codable, Equatable, Sendable {
     var breathingEnabled = true
     var presenceChimeMinutes = 10
     var overtimeReminderMinutes = 1
+    /// Minutes over the bell after which the overtime chime comes every 30 seconds; 0 is off.
+    var overtimeFasterAfterMinutes = 10
     var overtimeAlert = true
     var playSounds = true
     var ambientSound: AmbientSound = .off
@@ -290,7 +292,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case focusMinutes, shortBreakMinutes, longBreakMinutes, longBreakEvery
         case dailyGoalMinutes, allowOvertime, autoStartBreaks, autoStartFocus
-        case breathingEnabled, breathingSeconds, presenceChimeMinutes, overtimeReminderMinutes, playSounds
+        case breathingEnabled, breathingSeconds, presenceChimeMinutes, overtimeReminderMinutes, overtimeFasterAfterMinutes, playSounds
         case ambientSound, ambientVolume, showInMenuBar
         case showCalendarEvents, hiddenCalendarIDs, overtimeAlert
         case celebrateSessions, themeID, customTheme, hasCompletedOnboarding
@@ -319,6 +321,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         }
         presenceChimeMinutes = try values.decodeIfPresent(Int.self, forKey: .presenceChimeMinutes) ?? 10
         overtimeReminderMinutes = try values.decodeIfPresent(Int.self, forKey: .overtimeReminderMinutes) ?? 1
+        overtimeFasterAfterMinutes = try values.decodeIfPresent(Int.self, forKey: .overtimeFasterAfterMinutes) ?? 10
         playSounds = try values.decodeIfPresent(Bool.self, forKey: .playSounds) ?? true
         ambientSound = try values.decodeIfPresent(AmbientSound.self, forKey: .ambientSound) ?? .off
         ambientVolume = try values.decodeIfPresent(Double.self, forKey: .ambientVolume) ?? 0.32
@@ -377,6 +380,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         try values.encode(breathingEnabled, forKey: .breathingEnabled)
         try values.encode(presenceChimeMinutes, forKey: .presenceChimeMinutes)
         try values.encode(overtimeReminderMinutes, forKey: .overtimeReminderMinutes)
+        try values.encode(overtimeFasterAfterMinutes, forKey: .overtimeFasterAfterMinutes)
         try values.encode(playSounds, forKey: .playSounds)
         try values.encode(ambientSound, forKey: .ambientSound)
         try values.encode(ambientVolume, forKey: .ambientVolume)

@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.25.3", [
+            Item(icon: "bell.badge", title: "Reminders come faster", detail: "Once a block is 10 minutes over, the overtime chime plays every 30 seconds. The glow stays once a minute. Change it or turn it off in Settings, under Remind every 30s."),
+        ]),
         ("0.25.2", [
             Item(icon: "text.cursor", title: "Names finish as you type", detail: "In New list, type the start of a list you already have, like Hist, and the rest shows in grey. Press Tab to take it, then Return to use that list instead of making a copy. Lists that match show underneath, with an x to delete one."),
             Item(icon: "pencil.line", title: "The focus box finishes too", detail: "In What are you working on?, the rest of a task, a list or something you focused on before shows in grey. Tab takes it: a task gets linked, and a list is picked for the block."),

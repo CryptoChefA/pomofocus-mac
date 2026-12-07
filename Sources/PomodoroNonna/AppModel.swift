@@ -65,7 +65,7 @@ final class AppModel {
     @ObservationIgnored private var lastPersistSecond = 0
     @ObservationIgnored private var lastWidgetSyncSecond = 0
     private var breathingEndsAt: Date?
-    @ObservationIgnored private var lastOvertimeReminderMark = 0
+    @ObservationIgnored private var lastOvertimeReminderMarks = OvertimeReminder.Marks.zero
     @ObservationIgnored private let ambientPlayer = AmbientSoundPlayer()
     @ObservationIgnored private let cuePlayer = CueSoundPlayer()
     @ObservationIgnored private var ambientPreviewToken: UUID?
@@ -523,7 +523,7 @@ final class AppModel {
         data.draft = nil
         awaitingNextPhase = nil
         data.pendingPhase = nil
-        lastOvertimeReminderMark = 0
+        lastOvertimeReminderMarks = .zero
         let now = Date()
         // A sitting starts with its first block. It runs past midnight happily; only one
         // left idle for many hours is treated as over, so it never swallows the next one.
@@ -1519,15 +1519,11 @@ final class AppModel {
            elapsedSeconds > 0, elapsedSeconds % chimeEvery == 0 {
             play(.presence)
         }
-        let overtimeReminderEvery = settings.overtimeReminderMinutes * 60
-        if isOvertime, overtimeReminderEvery > 0 {
-            let overtimeSeconds = max(0, elapsedSeconds - plannedSeconds)
-            let reminderMark = overtimeSeconds / overtimeReminderEvery
-            if reminderMark > lastOvertimeReminderMark {
-                lastOvertimeReminderMark = reminderMark
-                play(.overtimeReminder)
-                glowIfWanted()
-            }
+        if isOvertime, settings.overtimeReminderMinutes > 0 {
+            let marks = overtimeReminderMarks()
+            if marks.chime > lastOvertimeReminderMarks.chime { play(.overtimeReminder) }
+            if marks.glow > lastOvertimeReminderMarks.glow { glowIfWanted() }
+            lastOvertimeReminderMarks = marks
         }
         if elapsedSeconds - lastPersistSecond >= 15 {
             lastPersistSecond = elapsedSeconds
@@ -1546,7 +1542,7 @@ final class AppModel {
         if phase == .focus, settings.allowOvertime, !settings.autoStartBreaks {
             isOvertime = true
             status = .overtime
-            lastOvertimeReminderMark = 0
+            lastOvertimeReminderMarks = .zero
             persistActiveTimer()
             return
         }
@@ -1560,7 +1556,7 @@ final class AppModel {
         } else {
             isOvertime = true
             status = .overtime
-            lastOvertimeReminderMark = 0
+            lastOvertimeReminderMarks = .zero
             persistActiveTimer()
         }
         syncMenuPulse()
@@ -1604,7 +1600,7 @@ final class AppModel {
         data.pendingPhase = nil
         lastPersistSecond = 0
         lastWidgetSyncSecond = 0
-        lastOvertimeReminderMark = 0
+        lastOvertimeReminderMarks = .zero
         if phase == .focus {
             note = ""
             noteImages = []
@@ -1660,8 +1656,8 @@ final class AppModel {
            now.timeIntervalSince(snapshot.lastSavedAt) >= TimeInterval(max(1, settings.awayMinutes) * 60) {
             pauseForAway(leftAt: snapshot.lastSavedAt)
         }
-        if isOvertime, settings.overtimeReminderMinutes > 0 {
-            lastOvertimeReminderMark = max(0, elapsedSeconds - plannedSeconds) / (settings.overtimeReminderMinutes * 60)
+        if isOvertime {
+            lastOvertimeReminderMarks = overtimeReminderMarks()
         }
         lastTick = now
         syncAmbientPlayback()
@@ -1922,6 +1918,14 @@ final class AppModel {
 
     /// The silent alert: a glow around every screen, over full-screen apps too, in the
     /// menu bar's colour when one is chosen, otherwise the theme's.
+    private func overtimeReminderMarks() -> OvertimeReminder.Marks {
+        OvertimeReminder.marks(
+            overtimeSeconds: elapsedSeconds - plannedSeconds,
+            everyMinutes: settings.overtimeReminderMinutes,
+            fasterAfterMinutes: settings.overtimeFasterAfterMinutes
+        )
+    }
+
     private func glowIfWanted() {
         guard settings.screenGlow else { return }
         var color: NSColor?
@@ -2202,7 +2206,7 @@ extension AppModel {
             plannedSeconds = max(60, planned)
             activityIntervals = [ActivityInterval(startedAt: started, endedAt: paused ? now : nil)]
             pausedSeconds = 0
-            lastOvertimeReminderMark = 0
+            lastOvertimeReminderMarks = .zero
             isOvertime = elapsed >= Double(plannedSeconds)
             refreshTrackedDurations(at: now)
             status = paused ? .paused : (isOvertime ? .overtime : .running)
