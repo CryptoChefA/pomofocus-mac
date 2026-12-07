@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 
-/// Start a group, or join one nearby. Friends' timers then follow the host's.
+/// Start a group, or join one nearby or online. Friends' timers then follow the host's.
 struct StudyTogetherSheet: View {
     @Environment(AppModel.self) private var model
     @AppStorage("displayName") private var displayName = ""
+    @State private var typedCode = ""
     let onClose: () -> Void
     private var group: StudyGroup { StudyGroup.shared }
 
@@ -12,7 +14,7 @@ struct StudyTogetherSheet: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Study together")
                     .font(.system(size: 22, weight: .semibold))
-                Text("For friends in the same room. One of you starts a group, the others join, and everyone's timer follows. Only the timer and your first name are shared.")
+                Text("For friends in the same room or anywhere online. One of you starts a group, the others join, and everyone's timer follows. Only the timer and your first name are shared.")
                     .font(.system(size: 12))
                     .foregroundStyle(NonnaTheme.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -74,6 +76,31 @@ struct StudyTogetherSheet: View {
 
     @ViewBuilder
     private var notInGroup: some View {
+        if let code = group.pendingCode {
+            HStack(spacing: 10) {
+                Image(systemName: "link")
+                    .foregroundStyle(NonnaTheme.terracotta)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Join the group from your link")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Code \(code). Your timer follows the group's.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button("Not Now") { group.dismissPendingCode() }
+                    .buttonStyle(NonnaButtonStyle(prominent: false))
+                Button("Join") {
+                    group.stopLooking()
+                    group.joinOnline(code: code)
+                }
+                .buttonStyle(NonnaButtonStyle())
+            }
+            .padding(12)
+            .background(NonnaTheme.terracotta.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(NonnaTheme.terracotta.opacity(0.35), lineWidth: 0.8) }
+        }
         VStack(alignment: .leading, spacing: 10) {
             Text("Groups nearby")
                 .font(.system(size: 13, weight: .semibold))
@@ -108,19 +135,106 @@ struct StudyTogetherSheet: View {
             }
             .buttonStyle(NonnaButtonStyle())
         }
+
+        Divider().overlay(NonnaTheme.line)
+
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Friends somewhere else")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Start an online group and send friends its code, or type a friend's code. The timer is encrypted on your Mac, so the relay in between can't read it.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                TextField("Code", text: $typedCode)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 13, design: .monospaced))
+                    .frame(width: 130)
+                    .onSubmit(joinTyped)
+                Button("Join", action: joinTyped)
+                    .buttonStyle(NonnaButtonStyle(prominent: false))
+                    .disabled(GroupCode.normalize(typedCode) == nil)
+                Spacer()
+                Button("Start Online Group") {
+                    group.stopLooking()
+                    group.startOnlineHosting()
+                }
+                .buttonStyle(NonnaButtonStyle())
+            }
+        }
+    }
+
+    private func joinTyped() {
+        guard GroupCode.normalize(typedCode) != nil else { return }
+        group.stopLooking()
+        group.joinOnline(code: typedCode)
+    }
+
+    /// The online group's code, to pass on, with a Copy button.
+    @ViewBuilder
+    private var codeRow: some View {
+        if let code = group.onlineCode {
+            HStack(spacing: 10) {
+                Text(code)
+                    .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                    .textSelection(.enabled)
+                Button("Copy") { copy(code) }
+                    .buttonStyle(NonnaButtonStyle(prominent: false))
+                Button("Copy Link") { copy(StudyGroup.joinLink(for: code)) }
+                    .buttonStyle(NonnaButtonStyle(prominent: false))
+                    .help("A link that opens Pomofocus and joins this group")
+            }
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The host picks the shared goal.
+    private var goalPicker: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Group goal")
+                    .font(.system(size: 12, weight: .medium))
+                Text("Everyone's focus in the group adds up")
+                    .font(.system(size: 10))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+            }
+            Spacer()
+            Stepper {
+                Text(group.goalMinutes == 0 ? "Off" : "\(GroupGoal.label(seconds: group.goalMinutes * 60)) together")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    .frame(minWidth: 90, alignment: .trailing)
+            } onIncrement: {
+                group.setGoal(minutes: GroupGoal.step(group.goalMinutes, up: true))
+            } onDecrement: {
+                group.setGoal(minutes: GroupGoal.step(group.goalMinutes, up: false))
+            }
+            .fixedSize()
+        }
     }
 
     private var hosting: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("You're leading the group", systemImage: "person.2.fill")
+            Label(group.isOnline ? "You're leading an online group" : "You're leading the group", systemImage: "person.2.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(NonnaTheme.terracotta)
+            codeRow
             Text(group.members.count <= 1
-                 ? "Waiting for friends to join. They open Study together on their Mac and choose your group."
+                 ? (group.isOnline
+                    ? "Send friends the code, or the link, which opens Pomofocus for them. Anyone with either can join, up to \(StudyGroup.maximumMembers) people."
+                    : "Waiting for friends to join. They open Study together on their Mac and choose your group.")
                  : "With \(group.members.dropFirst().joined(separator: ", ")). When you start, pause or take a break, so do they.")
                 .font(.system(size: 12))
                 .foregroundStyle(NonnaTheme.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
+            goalPicker
+            if group.goalMinutes > 0 { GroupGoalProgress() }
             Button("End the Group") { group.leave() }
                 .buttonStyle(NonnaButtonStyle(prominent: false))
             if group.members.count <= 1, !group.nearby.isEmpty {
@@ -161,12 +275,14 @@ struct StudyTogetherSheet: View {
                 .font(.system(size: 12))
                 .foregroundStyle(NonnaTheme.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
+            codeRow
             // What this Mac last heard, so a stuck group is easy to spot.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(heardLine(host: host, now: context.date))
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
+            if group.goalMinutes > 0 { GroupGoalProgress() }
             Button("Leave the Group") { group.leave() }
                 .buttonStyle(NonnaButtonStyle(prominent: false))
         }
@@ -211,6 +327,10 @@ struct StudyGroupBar: View {
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
             Spacer()
+            if group.goalMinutes > 0 {
+                GroupGoalBar(progress: GroupGoal.progress(focus: group.groupFocusSeconds, goalMinutes: group.goalMinutes))
+                    .frame(width: 90)
+            }
             Button("Group…", action: onOpen)
                 .buttonStyle(NonnaButtonStyle(prominent: false))
         }
@@ -241,7 +361,14 @@ struct StudyGroupBar: View {
 
     private var detail: String {
         switch group.role {
-        case .hosting: others.isEmpty ? "Friends nearby can join from Study together" : "You lead the timer for everyone"
+        case _ where group.goalMinutes > 0 && group.role != .none:
+            GroupGoalProgress.line(group)
+        case .hosting:
+            if others.isEmpty {
+                group.onlineCode.map { "Friends join with the code \($0)" } ?? "Friends nearby can join from Study together"
+            } else {
+                "You lead the timer for everyone"
+            }
         case let .following(host): "\(host) leads the timer; yours follows"
         default: ""
         }
@@ -270,7 +397,52 @@ struct TogetherButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(NonnaMotion.quick, value: hovering)
-        .help(active ? "Your study group" : "Study with friends nearby on the same timer")
+        .help(active ? "Your study group" : "Study with friends on the same timer")
         .accessibilityLabel("Study together")
+    }
+}
+
+/// How far the group is toward its shared goal.
+struct GroupGoalProgress: View {
+    private var group: StudyGroup { StudyGroup.shared }
+
+    static func line(_ group: StudyGroup) -> String {
+        let goal = GroupGoal.label(seconds: group.goalMinutes * 60)
+        return group.goalReached
+            ? "Goal reached: \(GroupGoal.label(seconds: group.groupFocusSeconds)) together"
+            : "\(GroupGoal.label(seconds: group.groupFocusSeconds)) of \(goal) together"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                if group.goalReached {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(NonnaTheme.terracotta)
+                }
+                Text(Self.line(group))
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+            }
+            GroupGoalBar(progress: GroupGoal.progress(focus: group.groupFocusSeconds, goalMinutes: group.goalMinutes))
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thin bar in the accent colour.
+struct GroupGoalBar: View {
+    let progress: Double
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(NonnaTheme.line)
+                Capsule().fill(NonnaTheme.terracotta)
+                    .frame(width: max(progress > 0 ? 4 : 0, geometry.size.width * progress))
+            }
+        }
+        .frame(height: 5)
+        .animation(.easeOut(duration: 0.4), value: progress)
+        .accessibilityValue("\(Int(progress * 100)) percent")
     }
 }

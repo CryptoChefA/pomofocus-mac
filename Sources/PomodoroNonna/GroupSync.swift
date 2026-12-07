@@ -25,6 +25,11 @@ struct GroupTimer: Codable, Equatable, Sendable {
     /// Seconds left in the host's opening breaths, while they breathe (`state` is then idle).
     /// Older versions leave it out, and ignore it.
     var breathingLeft: Double? = nil
+    /// The group's shared goal in minutes of focus, everyone's added together; nil or 0 is none.
+    /// Older versions leave both out.
+    var goalMinutes: Int? = nil
+    /// Seconds of focus the group has done toward it so far, everyone's added together.
+    var groupFocus: Int? = nil
 
     /// The block's progress now, counting on from when it was sent while it runs.
     func elapsed(at now: Date) -> Double {
@@ -36,11 +41,63 @@ struct GroupTimer: Codable, Equatable, Sendable {
 struct GroupMessage: Codable, Sendable {
     /// `ended`: the host ended the sitting, so friends end theirs too and see its summary.
     /// A stopped timer alone looks the same as a block ending at the bell.
-    enum Kind: String, Codable, Sendable { case hello, timer, ended }
+    /// `bye`: someone left an online group (the host leaving closes it). Online only.
+    enum Kind: String, Codable, Sendable { case hello, timer, ended, bye }
     var kind: Kind
     /// With `hello`: the first name someone joins as.
     var name: String?
     var timer: GroupTimer?
+    /// With `hello`: seconds this friend has focused since joining, for the shared goal.
+    var focus: Int? = nil
+}
+
+/// A group's shared goal: minutes of focus, everyone's added together.
+enum GroupGoal {
+    /// What the host can pick, in minutes; 0 is no goal.
+    static let choices = [0, 60, 120, 180, 240, 300, 360, 480, 600]
+
+    /// The next choice up or down from `minutes`.
+    static func step(_ minutes: Int, up: Bool) -> Int {
+        if up { return choices.first { $0 > minutes } ?? choices.last! }
+        return choices.last { $0 < minutes } ?? 0
+    }
+
+    /// 0 to 1.
+    static func progress(focus seconds: Int, goalMinutes: Int) -> Double {
+        guard goalMinutes > 0 else { return 0 }
+        return min(1, max(0, Double(seconds) / Double(goalMinutes * 60)))
+    }
+
+    /// "1h 20m", "45m", "4h".
+    static func label(seconds: Int) -> String {
+        let minutes = max(0, seconds) / 60
+        let hours = minutes / 60
+        let rest = minutes % 60
+        if hours == 0 { return "\(rest)m" }
+        return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+    }
+
+    /// Seconds focused since joining a group: blocks that ended since then, and the one running
+    /// now, each counted only from the moment you joined.
+    static func focusSeconds(since joined: Date, now: Date, finished: [(endedAt: Date, focused: Int)],
+                             runningFocus: Int?) -> Int {
+        var total = 0
+        for block in finished where block.endedAt > joined {
+            total += min(block.focused, Int(block.endedAt.timeIntervalSince(joined)))
+        }
+        if let running = runningFocus {
+            total += min(running, Int(now.timeIntervalSince(joined)))
+        }
+        return max(0, total)
+    }
+}
+
+/// A message in an online group, with who sent it. The relay passes every message to everyone
+/// in the room, so this is how a Mac tells the host from a friend. `from` is made up fresh
+/// each time someone joins, and says nothing about them.
+struct OnlineEnvelope: Codable, Sendable {
+    var from: String
+    var message: GroupMessage
 }
 
 /// What a friend's Mac does to follow the host: a pure decision, so it can be checked on its

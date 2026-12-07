@@ -73,7 +73,10 @@ After installing, Pomofocus updates itself.
 - Read-only calendar overlay on the day timeline through EventKit, so any account added to macOS (Google included) appears behind your sessions, with a per-calendar picker and Start focus from an event
 - Intention for each focus block
 - Your peak hours in Progress: the best two-hour stretch by blocks finished and how they felt, and the toughest stretch
-- Study together: friends in the same room join one group over encrypted Bluetooth and peer-to-peer Wi-Fi, offline and with no account or server, and everyone's timer follows the host's, breaks included; only the timer and a first name are shared. When the host ends the session, everyone gets the celebration, and History notes who you studied with
+- Study together: friends in the same room join one group over encrypted Bluetooth and peer-to-peer Wi-Fi, offline and with no account or server, and everyone's timer follows the host's, breaks included; only the timer and a first name are shared. Friends anywhere can join an online group with its 8-character code instead; it goes through a small relay that can't read what passes through it (see Privacy). The host can send a join link (a page on the Pomofocus site that opens the app with the code ready; the code sits after the #, so the site never receives it) and set a group goal, with everyone's focus in the group added up toward it. When the host ends the session, everyone gets the celebration, and History notes who you studied with
+- Awards: 19 medals in four series (hours, streaks, moments and feats), drawn in code, from common silver to legendary opal. Past work counts the first time you open the app. A new award spins in with fireworks after the block that earned it, and the Awards tab in Progress shows every medal, when you earned it, and this month's challenge, set from your last three months
+- Crews: a standing group of friends, joined once with a code or link. The Focus tab shows who's focusing right now, and the crew list ranks this week's focus hours. You can cheer a friend once every 10 minutes, and they see who cheered. Friends show up while their Pomofocus is open
+- Site blocking: list sites in Settings and, during a focus block, Pomofocus turns their tabs away in Safari, Chrome, Arc, Brave, Edge and Vivaldi to a page that says when the block ends. It checks the front tab once a second, only while a browser is in front, and stops on breaks. macOS asks once per browser to let Pomofocus control it
 - One Reset, opened from Drifting? mid-block, the break after a rough block, or the Focus screen: it suggests one option for how it's going (walk, write it out as tasks, a guided breath, settle, ease back in, or rest) and lists the others
 - Hours by week in Progress: the last 12 weeks, your weekly average, and this week against the same point last week
 - Session rating (Scattered, Restless, Steady, Focused, Flow, or ⌘1 to ⌘5) at the end of a whole session, or after every block if you prefer; it waits for any other sheet to close, sits beside the session in History and feeds Insights
@@ -95,7 +98,7 @@ After installing, Pomofocus updates itself.
 
 ## Privacy
 
-Pomofocus has no accounts, telemetry, ads or analytics SDK. It goes online only to check GitHub for a new version, which you can turn off. Study together talks only to Macs in the same room, over an encrypted Multipeer Connectivity link, while you're in a group. It sends the timer (block, phase, length, time done) and the first name you enter, never tasks, notes or history. The optional calendar overlay reads events macOS already syncs to your Mac. macOS offers only full calendar access or none, so the prompt says "full access", but the app has no code that creates, edits or deletes events. Your data is in:
+Pomofocus has no accounts, telemetry, ads or analytics SDK. It goes online only to check GitHub for a new version, which you can turn off, while you're in an online study group, and while you're in a crew. Study together nearby talks only to Macs in the same room, over an encrypted Multipeer Connectivity link, while you're in a group. An online group goes through Pomofocus's relay, a Cloudflare Worker whose code is in `Relay/`: each message is sealed on your Mac with AES-GCM, using a key made from the group code, and the relay passes it to the others in the room and keeps nothing. The relay sees your IP address and a room number, never the code, names or timer. It sends the timer (block, phase, length, time done) and the first name you enter, never tasks, notes or history. A crew goes through the same relay, sealed the same way with a key made from the crew code. It shares your first name, whether you are focusing, on a break or idle, when your block ends, and your focus time this week. Site blocking reads the address of the front tab in your browser through Apple Events while a focus block runs, and sends it nowhere. The blocked page on the Pomofocus site gets the site name and end time after the #, so they stay in your browser. The optional calendar overlay reads events macOS already syncs to your Mac. macOS offers only full calendar access or none, so the prompt says "full access", but the app has no code that creates, edits or deletes events. Your data is in:
 
 ```text
 ~/Library/Application Support/Pomofocus/pomofocus-data.json
@@ -139,9 +142,9 @@ The current command-line Swift installation does not bundle XCTest, so the core 
 
 ```sh
 mkdir -p .build/checks
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
 .build/checks/analytics-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
 .build/checks/focus-plan-check
 swiftc Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/ThemeCodes.swift Tests/ThemeCheck/main.swift -o .build/checks/theme-check
 .build/checks/theme-check
@@ -155,13 +158,21 @@ swiftc Sources/PomodoroNonna/TodoModels.swift Tests/TodoCheck/main.swift -o .bui
 .build/checks/todo-check
 swiftc Sources/PomofocusShared/PomofocusCountdown.swift Tests/CountdownCheck/main.swift -o .build/checks/countdown-check
 .build/checks/countdown-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
 .build/checks/group-check
+swiftc Sources/PomodoroNonna/GroupCode.swift Tests/GroupCodeCheck/main.swift -o .build/checks/group-code-check
+.build/checks/group-code-check
 swiftc Sources/PomodoroNonna/ListCompletion.swift Tests/ListCompletionCheck/main.swift -o .build/checks/list-completion-check
 .build/checks/list-completion-check
 swiftc Sources/PomodoroNonna/OvertimeReminder.swift Tests/OvertimeReminderCheck/main.swift -o .build/checks/overtime-reminder-check
 .build/checks/overtime-reminder-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
+swiftc Sources/PomodoroNonna/Awards.swift Tests/AwardsCheck/main.swift -o .build/checks/awards-check
+.build/checks/awards-check
+swiftc Sources/PomodoroNonna/Crew.swift Sources/PomodoroNonna/GroupCode.swift Tests/CrewCheck/main.swift -o .build/checks/crew-check
+.build/checks/crew-check
+swiftc Sources/PomodoroNonna/SiteBlocking.swift Tests/SiteBlockCheck/main.swift -o .build/checks/site-block-check
+.build/checks/site-block-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 ```
 
@@ -199,6 +210,18 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomofocusShared/PomofocusCount
 - `ProgressWidgets.swift`: the widget dashboards: sizes, packing, drag, corner resize, the widget panel, the column count for the window's width and saved dashboards
 - `GlobalHotkeys.swift`: shortcuts that work from any app, and the recorder in Settings → Shortcuts
 - `GroupSync.swift`: what a study group shares, and how a friend's timer follows the host (pure, checked by Tests/GroupCheck)
+- `GroupCode.swift`: online group codes, and the room and encryption key made from them (checked by Tests/GroupCodeCheck)
+- `Awards.swift`: the awards, worked out from your focus history, including the monthly challenge goal (checked by Tests/AwardsCheck)
+- `MedalArt.swift`: the award medals, drawn in code
+- `AwardsTab.swift`: the Awards tab in Progress
+- `AwardReveal.swift`: the spin and fireworks when you earn an award
+- `RelayConnection.swift`: the WebSocket to the relay for an online group or crew, reconnecting on its own
+- `Crew.swift`: crew messages and the roster, with who is online and this week's ranking (checked by Tests/CrewCheck)
+- `CrewLink.swift`: keeps your crew connected through the relay, sends your status and cheers
+- `CrewViews.swift`: the crew button, the focusing strip, the crew sheet and the cheer toast
+- `SiteBlocking.swift`: matches a tab's address against your blocked sites (checked by Tests/SiteBlockCheck)
+- `SiteBlocker.swift`: reads the front browser tab during a focus block and turns blocked sites away
+- `SiteBlockSettings.swift`: the Site blocking card in Settings
 - `StudyGroup.swift`: finds, hosts and joins study groups nearby with Multipeer Connectivity
 - `StudyTogetherView.swift`: the Study together sheet and the group banner on the Focus screen
 - `WindowVisibility.swift`: tells views whether their window can be seen, so hidden ones stop redrawing

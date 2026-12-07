@@ -13,10 +13,11 @@ struct ProgressSectionView: View {
                 Text("Mood").tag(4)
                 Text("History").tag(1)
                 Text("Your plan").tag(2)
+                Text("Awards").tag(5)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 400)
+            .frame(width: 480)
             .padding(.top, 22)
             .padding(.bottom, 4)
 
@@ -25,6 +26,7 @@ struct ProgressSectionView: View {
                 case 1: HistoryView().transition(.opacity)
                 case 2: FocusPlanView(onStartBlock: onStartPlan).transition(.opacity)
                 case 4: MoodTab().transition(.opacity)
+                case 5: AwardsTab().transition(.opacity)
                 default: DashboardBoard().transition(.opacity)
                 }
             }

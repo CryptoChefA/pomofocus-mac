@@ -429,6 +429,8 @@ struct AppData: Codable, Sendable {
     var moodCheckIns: [MoodCheckIn]? = nil
     /// Dates being counted down to (exams, deadlines, trips).
     var countdowns: [PomofocusCountdown]? = nil
+    /// Awards earned, by award id. Kept once earned, even if the sessions behind them are deleted.
+    var awards: [String: EarnedAward]? = nil
 
     static let starter = AppData(
         tasks: [

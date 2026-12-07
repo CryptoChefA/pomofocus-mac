@@ -51,6 +51,16 @@ struct RootView: View {
             || Updater.shared.showsWhatsNew || !workSuggestions.isEmpty
     }
 
+    /// What the award is for, and when it was earned.
+    private func awardDetail(_ shown: ShownAward) -> String {
+        guard !shown.celebrate, let earned = model.awards[shown.id] else { return shown.id.detail }
+        let date = earned.first.formatted(date: .long, time: .omitted)
+        if shown.id.repeats, earned.count > 1 {
+            return "\(shown.id.detail)\nFirst earned \(date). Earned \(earned.count) times."
+        }
+        return "\(shown.id.detail)\nEarned \(date)."
+    }
+
     var body: some View {
         ZStack {
             NonnaBackground()
@@ -128,6 +138,16 @@ struct RootView: View {
                 model.perform(control)
                 return
             }
+            // pomofocus://join/K7QM-4XRP, from a study group's join link.
+            if url.host == "join" {
+                StudyGroup.shared.openJoinLink(url)
+                selection = .focus
+            }
+            // pomofocus://crew/K7QM-4XRP, from a crew link.
+            if url.host == "crew" {
+                CrewLink.shared.openJoinLink(url)
+                selection = .focus
+            }
             // pomofocus://focus, from a click on the desktop widget.
             if url.host == "focus" { selection = .focus }
             // pomofocus://progress, from the Countdowns widget: the dashboard holds the card.
@@ -144,6 +164,29 @@ struct RootView: View {
         .overlay {
             if !model.needsOnboarding { LaunchGreeting() }
         }
+        .overlay {
+            if let shown = model.shownAward {
+                AwardReveal(design: shown.id.design, title: shown.id.title,
+                            detail: awardDetail(shown), colors: shown.id.sparkColors,
+                            celebrate: shown.celebrate, locked: model.awards[shown.id] == nil) {
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { model.closeAward() }
+                }
+                .id(shown.id)
+                .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let cheer = CrewLink.shared.incomingCheer {
+                CheerToast(cheer: cheer) {
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { CrewLink.shared.dismissCheer() }
+                }
+                .padding(.top, 14)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : NonnaMotion.settle, value: CrewLink.shared.incomingCheer)
+        .onChange(of: model.reflectionSession == nil) { _, _ in model.showNextAward() }
+        .onChange(of: model.status) { _, _ in model.showNextAward() }
         .background {
             // Esc in Settings goes back to the timer.
             if selection == .settings {

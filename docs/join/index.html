@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join a study group | Pomofocus</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon.png">
+<style>
+:root {
+  --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-3: #6e6e73; --line: rgba(255,255,255,.1);
+  --tile: #0d0d0f; --gold: #c9b07a; --gold-2: #e6d3a3;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Inter", "Segoe UI", sans-serif;
+  --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Inter", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; color: var(--ink); }
+body {
+  font-family: var(--text); font-size: 17px; line-height: 1.47; letter-spacing: -.022em;
+  -webkit-font-smoothing: antialiased; min-height: 100vh; display: grid; place-items: center; padding: 32px 20px;
+}
+main { width: 100%; max-width: 460px; text-align: center; }
+.icon { width: 88px; height: 88px; border-radius: 20px; }
+h1 { margin: 22px 0 8px; font-family: var(--display); font-size: 34px; font-weight: 700; letter-spacing: -.035em; line-height: 1.1; }
+p { margin: 0; color: var(--ink-2); }
+.code {
+  margin: 26px auto 0; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--tile);
+  font-family: var(--mono); font-size: 30px; font-weight: 600; letter-spacing: .08em; color: var(--gold-2);
+}
+.button {
+  display: inline-block; margin-top: 22px; padding: 13px 26px; border-radius: 980px; background: var(--gold);
+  color: #000; font-weight: 600; text-decoration: none;
+}
+.button:hover { background: var(--gold-2); }
+.steps { margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.steps p { color: var(--ink-3); margin-top: 8px; }
+.steps a { color: var(--ink-2); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="../assets/app-icon.png" alt="">
+  <div id="ok" hidden>
+    <h1 id="title">Join a study group</h1>
+    <p id="about">A friend invited you to focus with them. Your timer follows theirs, breaks included.</p>
+    <div class="code" id="code"></div>
+    <a class="button" id="open" href="#">Open in Pomofocus</a>
+    <div class="steps">
+      <p id="next">Pomofocus opens with the group ready. Click Join there.</p>
+      <p>Don't have it? <a href="https://github.com/CryptoChefA/pomofocus-mac/releases/latest/download/Pomofocus.zip">Download Pomofocus for Mac</a>, free. Open it, then click Open in Pomofocus again, or type the code in Study together.</p>
+    </div>
+  </div>
+  <div id="bad" hidden>
+    <h1>This link has no code</h1>
+    <p>Ask your friend to copy the link again from Study together in Pomofocus.</p>
+    <a class="button" href="../">About Pomofocus</a>
+  </div>
+</main>
+<script>
+// The code is after the #, which the browser never sends to this site.
+(function () {
+  var alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  var bare = "";
+  var raw = decodeURIComponent(location.hash.slice(1)).toUpperCase();
+  // Crew links start with crew-.
+  var crew = raw.indexOf("CREW-") === 0;
+  if (crew) raw = raw.slice(5);
+  for (var i = 0; i < raw.length; i++) {
+    var c = raw[i];
+    if (c === " " || c === "-") continue;
+    if (c === "O") c = "0";
+    if (c === "I" || c === "L") c = "1";
+    if (alphabet.indexOf(c) < 0) { bare = ""; break; }
+    bare += c;
+  }
+  if (bare.length !== 8) { document.getElementById("bad").hidden = false; return; }
+  var code = bare.slice(0, 4) + "-" + bare.slice(4);
+  var app = (crew ? "pomofocus://crew/" : "pomofocus://join/") + code;
+  if (crew) {
+    document.title = "Join a crew in Pomofocus";
+    document.getElementById("title").textContent = "Join a crew";
+    document.getElementById("about").textContent = "A friend invited you to their crew. You'll see who's focusing and everyone's hours this week, and you can cheer each other on.";
+    document.getElementById("next").textContent = "Pomofocus opens with the crew ready. Click Join there.";
+  }
+  document.getElementById("code").textContent = code;
+  document.getElementById("open").href = app;
+  document.getElementById("ok").hidden = false;
+})();
+</script>
+</body>
+</html>

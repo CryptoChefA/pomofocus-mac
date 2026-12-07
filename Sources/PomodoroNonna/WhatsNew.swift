@@ -14,6 +14,13 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.26.0", [
+            Item(icon: "person.3", title: "Crews", detail: "Start a crew from the people button on the Focus screen and send the link to a few friends. You see who's focusing right now and everyone's hours this week. Click the clap to cheer a friend on. Your crew sees your first name, your timer and your hours, never your tasks or notes."),
+            Item(icon: "hand.raised", title: "Site blocking", detail: "In Settings, under Site blocking, list the sites that pull you away. During a focus block, Pomofocus turns them away in Safari, Chrome, Arc, Brave, Edge and Vivaldi. macOS asks once for each browser."),
+            Item(icon: "medal", title: "Awards", detail: "Nineteen medals for hours, streaks, early starts, long days and more. Your past work counts. A new one spins in after the block that earned it. See them all, and this month's challenge, in Progress under Awards."),
+            Item(icon: "globe", title: "Study groups online", detail: "Friends anywhere can join your study group with its 8-character code or a link. Everything is encrypted on your Mac before it leaves."),
+            Item(icon: "flag.checkered", title: "A group goal", detail: "The host can set a goal, like 4 hours, and everyone's focus in the group adds up toward it."),
+        ]),
         ("0.25.3", [
             Item(icon: "bell.badge", title: "Reminders come faster", detail: "Once a block is 10 minutes over, the overtime chime plays every 30 seconds. The glow stays once a minute. Change it or turn it off in Settings, under Remind every 30s."),
         ]),

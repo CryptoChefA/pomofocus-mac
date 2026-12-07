@@ -41,7 +41,7 @@
    "applicationSubCategory": "Pomodoro timer",
    "operatingSystem": "macOS 14 or later",
    "processorRequirements": "Apple silicon",
-   "softwareVersion": "0.25.3",
+   "softwareVersion": "0.26.0",
    "dateModified": "2026-10-29",
    "downloadUrl": "https://github.com/CryptoChefA/pomofocus-mac/releases/latest/download/Pomofocus.zip",
    "installUrl": "https://github.com/CryptoChefA/pomofocus-mac/releases/latest/download/Pomofocus.zip",
@@ -133,7 +133,7 @@
      "name": "Where is my data kept?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "On your Mac, in one readable JSON file in Application Support. There's no account, telemetry or cloud sync. Pomofocus goes online only to check for a new version, and you can turn that off."
+      "text": "On your Mac, in one readable JSON file in Application Support. There's no account, telemetry or cloud sync. Pomofocus goes online only to check for a new version, which you can turn off, and while you're in an online study group or a crew."
      }
     },
     {
@@ -181,7 +181,7 @@
      "name": "Does it work offline?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Pomofocus goes online only to check GitHub for a new version, and you can turn that off."
+      "text": "Yes. Only online study groups and crews need the internet. Pomofocus also checks GitHub for a new version, which you can turn off."
      }
     }
    ]
@@ -801,7 +801,7 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
         <div>
           <div class="kicker" style="color:var(--sage)">Privacy</div>
           <h3>Your data stays on your Mac.</h3>
-          <p>There's no account or telemetry, and your history is one JSON file you can open, back up or delete. Pomofocus goes online only to check for a new version, which you can turn off. Study together shares only the timer and your first name, with friends in the same room.</p>
+          <p>There's no account or telemetry, and your history is one JSON file you can open, back up or delete. Pomofocus goes online only to check for a new version, which you can turn off, and while you're in an online study group or a crew. Study together shares only the timer and your first name. Online, that's encrypted on your Mac first, so the relay in between can't read it. A crew also shares your focus hours this week. Site blocking reads your browser's front tab on your Mac and sends it nowhere.</p>
         </div>
         <div class="path" role="note" aria-label="Where your data lives"><span>Your data file</span>~/Library/Application Support/<br>Pomofocus/pomofocus-data.json</div>
       </article>
@@ -866,7 +866,10 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
       <h2>Plan the day.<br>Then <span class="gold-text">do it.</span></h2>
     </div>
     <div class="news">
-      <article class="rv"><h3>Study together</h3><p>With friends in the same room, one of you starts a group and the others join from their Macs. Everyone gets the same blocks and breaks, it works offline, and only the timer and your first name are shared.</p></article>
+      <article class="rv"><h3>Crews</h3><p>Keep one code with a few friends. See who's focusing right now and everyone's hours this week, and cheer a friend on with one click. Only your first name, your timer and your hours are shared.</p></article>
+      <article class="rv d1"><h3>Site blocking</h3><p>List the sites that pull you away. During a focus block, Pomofocus turns them away in Safari, Chrome, Arc, Brave, Edge and Vivaldi, and shows when the block ends.</p></article>
+      <article class="rv d2"><h3>Awards</h3><p>Nineteen medals for hours, streaks, early starts, long days and more, from silver to opal. Each new one spins in with fireworks, and every month has a challenge set from your last three.</p></article>
+      <article class="rv"><h3>Study together</h3><p>One of you starts a group and the others join from their Macs. In the same room it works offline. Friends somewhere else join with an 8-character code or a link. Everyone gets the same blocks and breaks, and only the timer and your first name are shared.</p></article>
       <article class="rv d1"><h3>Help when focus slips</h3><p>A restless block gets a suggestion to walk, and a scattered one a two-minute brain dump. After two rough blocks in a row, your plan steps down a level.</p></article>
       <article class="rv d2"><h3>Your peak hours</h3><p>Progress shows when you focus best, judged by the blocks you finish and how they felt.</p></article>
       <article class="rv"><h3>A glow when time's up</h3><p>When a block ends, the edges of your screen glow, even with the sound off or over a full-screen app.</p></article>
@@ -934,13 +937,13 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
       <article class="rv d2"><h3>What is the Pomodoro technique?</h3><p>Working in timed blocks: 25 minutes of focus, a 5-minute break, and a longer break after four blocks. Pomofocus starts with those lengths (25, 5, and 20 minutes after four), and you can change each one in Settings.</p></article>
       <article class="rv"><h3>Is it in the Mac App Store?</h3><p>No, you download it from GitHub. The build isn't notarized by Apple, so you allow it once under Privacy &amp; Security. After that it opens normally and updates itself.</p></article>
       <article class="rv d1"><h3>Does it have a menu bar timer?</h3><p>Yes. The countdown and a small progress tank sit in the menu bar, and the timer keeps running when you close the window. There are also desktop widgets in three sizes with a live countdown.</p></article>
-      <article class="rv d2"><h3>Where is my data kept?</h3><p>On your Mac, in one readable JSON file in Application Support. There's no account, telemetry or cloud sync. Pomofocus goes online only to check for a new version, and you can turn that off.</p></article>
+      <article class="rv d2"><h3>Where is my data kept?</h3><p>On your Mac, in one readable JSON file in Application Support. There's no account, telemetry or cloud sync. Pomofocus goes online only to check for a new version, which you can turn off, and while you're in an online study group or a crew.</p></article>
       <article class="rv"><h3>Does it sync between Macs or with iPhone?</h3><p>No, everything stays on the Mac. To move your history to another Mac, copy the JSON file across before you open the app there.</p></article>
       <article class="rv d1"><h3>Can I change the focus and break lengths?</h3><p>Yes. Focus, short break and long break each have a stepper in Settings, and the focus plan can raise them a few minutes at a time as your focus grows.</p></article>
       <article class="rv d2"><h3>How do updates work?</h3><p>From version 0.22.1 on, Pomofocus checks GitHub for a new release and shows Update now. Clicking it downloads the update and reopens the app with your sessions, tasks and settings kept. Older versions need one update by hand.</p></article>
       <article class="rv"><h3>Is this the same as pomofocus.io?</h3><p>No. Pomofocus for Mac is an independent, open source Mac app, not made by or connected to pomofocus.io, which is a separate timer that runs in the browser.</p></article>
       <article class="rv d1"><h3>Is it good for studying?</h3><p>Yes, it was built for students. Keep a list for each class, plan study blocks around your timetable, and let the focus plan build up how long you can concentrate. There's more on the <a href="students/">study timer page</a>.</p></article>
-      <article class="rv d2"><h3>Does it work offline?</h3><p>Yes. Pomofocus goes online only to check GitHub for a new version, and you can turn that off.</p></article>
+      <article class="rv d2"><h3>Does it work offline?</h3><p>Yes. Only online study groups and crews need the internet. Pomofocus also checks GitHub for a new version, which you can turn off.</p></article>
     </div>
   </div>
 </section>
@@ -957,7 +960,7 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
     </a>
     <a class="btn btn-glass" href="https://github.com/CryptoChefA/pomofocus-mac">Source on GitHub</a>
   </div>
-  <div class="req rv d3">Version 0.25.3 for macOS 14 or later on Apple silicon. Free and open source under the MIT license.</div>
+  <div class="req rv d3">Version 0.26.0 for macOS 14 or later on Apple silicon. Free and open source under the MIT license.</div>
 
   <div class="install">
     <div class="step rv"><div class="n">Step 1</div><h3>Download</h3><p>Get <b>Pomofocus.zip</b> and unzip it.</p></div>

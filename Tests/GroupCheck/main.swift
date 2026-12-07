@@ -70,4 +70,34 @@ check(decoded.timer == message.timer && decoded.kind == .timer, "messages encode
 let ended = try! JSONDecoder().decode(GroupMessage.self, from: JSONEncoder().encode(GroupMessage(kind: .ended)))
 check(ended.kind == .ended && ended.timer == nil, "the session-ended message encodes and decodes")
 
+// Online messages carry who sent them.
+let envelope = OnlineEnvelope(from: "abc", message: GroupMessage(kind: .bye))
+let openedEnvelope = try! JSONDecoder().decode(OnlineEnvelope.self, from: JSONEncoder().encode(envelope))
+check(openedEnvelope.from == "abc" && openedEnvelope.message.kind == .bye, "online envelopes encode and decode")
+
+// The shared goal.
+check(GroupGoal.step(0, up: true) == 60 && GroupGoal.step(60, up: false) == 0, "the goal steps from off to an hour and back")
+check(GroupGoal.step(600, up: true) == 600 && GroupGoal.step(0, up: false) == 0, "the goal stops at its ends")
+check(GroupGoal.step(90, up: true) == 120 && GroupGoal.step(90, up: false) == 60, "an odd goal steps to its neighbours")
+check(GroupGoal.label(seconds: 4800) == "1h 20m" && GroupGoal.label(seconds: 2700) == "45m" && GroupGoal.label(seconds: 14400) == "4h", "goal times read plainly")
+check(GroupGoal.progress(focus: 3600, goalMinutes: 240) == 0.25, "an hour of a 4 hour goal is a quarter")
+check(GroupGoal.progress(focus: 99999, goalMinutes: 60) == 1 && GroupGoal.progress(focus: 10, goalMinutes: 0) == 0, "progress stays between 0 and 1")
+
+let joined = Date(timeIntervalSince1970: 10_000)
+let later = joined.addingTimeInterval(3600)
+let blocks: [(endedAt: Date, focused: Int)] = [
+    (joined.addingTimeInterval(-60), 1500),   // ended before joining
+    (joined.addingTimeInterval(600), 1500),   // started 15 min before joining: 10 min count
+    (joined.addingTimeInterval(2400), 1500),  // all after joining
+]
+check(GroupGoal.focusSeconds(since: joined, now: later, finished: blocks, runningFocus: nil) == 600 + 1500,
+      "only focus after joining counts")
+check(GroupGoal.focusSeconds(since: joined, now: joined.addingTimeInterval(120), finished: [], runningFocus: 900) == 120,
+      "joining a block partway counts from the moment you joined")
+check(GroupGoal.focusSeconds(since: joined, now: later, finished: [], runningFocus: 300) == 300, "a block started in the group counts in full")
+
+let withGoal = GroupMessage(kind: .hello, name: "Theo", timer: nil, focus: 420)
+check((try! JSONDecoder().decode(GroupMessage.self, from: JSONEncoder().encode(withGoal))).focus == 420, "hello carries focus")
+check((try? JSONDecoder().decode(GroupTimer.self, from: Data(old.utf8)))?.goalMinutes == nil, "older hosts send no goal")
+
 print("Group checks passed")

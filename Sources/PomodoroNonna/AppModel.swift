@@ -15,15 +15,24 @@ final class AppModel {
         didSet { invalidateDerivedData() }
     }
     var phase: TimerPhase = .focus {
-        didSet { if phase != oldValue { FocusQuiet.shared.update(quiet: isQuietTime); StudyGroup.shared.hostTimerChanged() } }
+        didSet { if phase != oldValue { timerStateChanged() } }
     }
     var status: TimerStatus = .idle {
-        didSet { if status != oldValue { FocusQuiet.shared.update(quiet: isQuietTime); StudyGroup.shared.hostTimerChanged() } }
+        didSet { if status != oldValue { timerStateChanged() } }
     }
     /// A focus block is counting, so notifications can be silenced (Settings → Experience).
     /// Notifications are silenced while a focus block runs, and back on the moment it ends:
     /// overtime isn't quiet time, or the "time for a break" alert would be silenced too.
     var isQuietTime: Bool { phase == .focus && status == .running }
+    /// A focus block is under way, paused or past its time included: when sites are blocked.
+    var isFocusBlockActive: Bool { phase == .focus && status != .idle && !isBreathing }
+
+    private func timerStateChanged() {
+        FocusQuiet.shared.update(quiet: isQuietTime)
+        StudyGroup.shared.hostTimerChanged()
+        CrewLink.shared.timerChanged()
+        SiteBlocker.shared.update(active: isFocusBlockActive)
+    }
     var selectedTaskID: UUID?
     var intention = ""
     var note = ""
@@ -36,6 +45,10 @@ final class AppModel {
     var breathingRemaining = 0
     var completedFocusCycleCount = 0
     var reflectionSession: FocusSession?
+    /// Awards waiting to be shown, oldest first.
+    var awardQueue: [AwardID] = []
+    /// The award on screen: a new one being celebrated, or one opened from the Awards tab.
+    var shownAward: ShownAward?
     /// Set when the away guard paused an overtime timer; the moment counting stopped.
     var awayPausedAt: Date?
     /// The end-of-day wrap-up sheet.
@@ -210,6 +223,7 @@ final class AppModel {
     init() {
         Self.current = self
         StudyGroup.shared.model = self
+        CrewLink.shared.model = self
         Task { await load() }
     }
 
@@ -274,6 +288,8 @@ final class AppModel {
             // Picks up a block restored at launch, or turns Do Not Disturb back off if the
             // app was closed mid-block last time.
             FocusQuiet.shared.update(quiet: isQuietTime)
+            SiteBlocker.shared.update(active: isFocusBlockActive)
+            CrewLink.shared.start()
             startAwayObservers()
             startControlObservers()
             // Today's pomodoro count starts again at midnight, even with the app left open.
@@ -296,6 +312,8 @@ final class AppModel {
                     return todo
                 }
             }
+            // Counts past work the first time, quietly.
+            evaluateAwards(reveal: false)
             selectedTaskID = data.draft?.taskID ?? tasks.first?.id
             intention = data.draft?.intention ?? ""
             selectedTodoID = data.draft?.todoID
@@ -622,6 +640,7 @@ final class AppModel {
         }
         clearTimer()
         save()
+        evaluateAwards()
     }
 
     // MARK: - To-dos
@@ -2162,6 +2181,14 @@ extension AppModel {
         )
     }
 
+    /// Seconds focused here since joining a group, for its shared goal.
+    func focusSeconds(since joined: Date) -> Int {
+        let now = Date()
+        let finished = data.sessions.filter { $0.endedAt > joined }.map { (endedAt: $0.endedAt, focused: $0.focusedSeconds) }
+        let running = phase == .focus && !isBreathing && status != .idle ? elapsedSeconds : nil
+        return GroupGoal.focusSeconds(since: joined, now: now, finished: finished, runningFocus: running)
+    }
+
     /// This Mac's timer as a friend following a group sees it.
     func groupLocal(following block: String?) -> GroupSync.Local {
         let state: GroupTimer.State = isBreathing || status == .idle ? .idle : (status == .paused ? .paused : .running)
@@ -2247,5 +2274,92 @@ extension AppModel {
         refreshTrackedDurations(at: now)
         if status != .paused { status = isOvertime ? .overtime : .running }
         persistActiveTimer()
+    }
+}
+
+// MARK: - Awards
+
+struct ShownAward: Equatable {
+    let id: AwardID
+    /// True when it was just earned: fireworks. False when opened to look at.
+    let celebrate: Bool
+}
+
+extension AppModel {
+    var awards: [AwardID: EarnedAward] {
+        var result: [AwardID: EarnedAward] = [:]
+        for (key, value) in data.awards ?? [:] {
+            if let id = AwardID(rawValue: key) { result[id] = value }
+        }
+        return result
+    }
+
+    var awardSessions: [Awards.Session] {
+        data.sessions.map {
+            Awards.Session(start: $0.startedAt, end: $0.endedAt, seconds: $0.focusedSeconds,
+                           completed: $0.outcome == .completed, withFriends: !($0.studiedWith ?? []).isEmpty, block: $0.blockID)
+        }
+    }
+
+    /// This month's challenge: the goal and the focus so far. Nil in your first month.
+    var monthlyChallenge: (goal: Int, done: Int)? {
+        let totals = Awards.monthTotals(awardSessions)
+        guard let month = Calendar.current.dateInterval(of: .month, for: Date())?.start,
+              let goal = Awards.challengeGoal(for: month, totals: totals) else { return nil }
+        return (goal, totals[month] ?? 0)
+    }
+
+    /// Works out awards from the history and queues any new ones to be shown.
+    func evaluateAwards(reveal: Bool = true) {
+        let old = awards
+        var merged = Awards.earned(from: awardSessions, kept: old)
+        // Earned stays earned.
+        for (id, award) in old {
+            if let now = merged[id] {
+                if award.count > now.count { merged[id] = award }
+            } else {
+                merged[id] = award
+            }
+        }
+        guard merged != old else { return }
+        store(merged)
+        if reveal {
+            awardQueue += Awards.newlyEarned(old: old, new: merged)
+            showNextAward()
+        }
+    }
+
+    /// The study group reached its shared goal.
+    func recordTeamGoal() {
+        var all = awards
+        if all[.teamGoal] == nil { all[.teamGoal] = EarnedAward(Date()) } else { all[.teamGoal]?.add(Date()) }
+        store(all)
+        awardQueue.append(.teamGoal)
+        showNextAward()
+    }
+
+    /// Shows the next new award once nothing else needs the screen: not during a focus
+    /// block, and not while the reflection sheet is up.
+    func showNextAward() {
+        guard shownAward == nil, !awardQueue.isEmpty, reflectionSession == nil,
+              !(phase == .focus && status != .idle) else { return }
+        shownAward = ShownAward(id: awardQueue.removeFirst(), celebrate: true)
+    }
+
+    func openAward(_ id: AwardID) {
+        shownAward = ShownAward(id: id, celebrate: false)
+    }
+
+    func closeAward() {
+        shownAward = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            showNextAward()
+        }
+    }
+
+    private func store(_ awards: [AwardID: EarnedAward]) {
+        data.awards = Dictionary(uniqueKeysWithValues: awards.map { ($0.key.rawValue, $0.value) })
+        save()
     }
 }

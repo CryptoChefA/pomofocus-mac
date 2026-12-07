@@ -1,0 +1,118 @@
+import Foundation
+
+/// A crew: a few friends who keep one code, see who's focusing right now and everyone's
+/// hours this week, and can cheer each other on. Messages go through the same relay as
+/// online study groups, sealed with a key made from the crew code. Nothing is stored on
+/// the relay, so you see a friend while their Pomofocus is open, and their last week's
+/// total after that.
+
+/// What one Mac tells its crew about itself.
+struct CrewStatus: Codable, Equatable, Sendable {
+    enum Kind: String, Codable, Sendable {
+        case focusing, paused, onBreak, idle
+    }
+
+    var kind: Kind
+    /// When the focus block or break ends, if it's counting down.
+    var endsAt: Date?
+    /// Focus so far this week.
+    var weekSeconds: Int
+    /// The first moment of the week `weekSeconds` belongs to.
+    var weekStart: Date
+}
+
+struct CrewMessage: Codable, Equatable, Sendable {
+    enum Kind: String, Codable, Sendable {
+        /// Just arrived: everyone answers with their status.
+        case hello
+        case status
+        case cheer
+        /// Leaving for now (quitting or going to sleep).
+        case bye
+    }
+
+    var kind: Kind
+    var from: UUID
+    var name: String
+    var status: CrewStatus?
+    /// Who a cheer is for.
+    var to: UUID?
+}
+
+struct CrewMember: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID
+    var name: String
+    var status: CrewStatus
+    var lastHeard: Date
+    var online: Bool
+}
+
+enum CrewRoster {
+    /// Friends who've gone quiet this long are shown as away.
+    static let quietLimit: TimeInterval = 25 * 60
+    /// The shortest wait between two cheers to the same friend.
+    static let cheerGap: TimeInterval = 10 * 60
+    static let maximumName = 30
+
+    /// The roster after a message. Your own messages and ones without a status change
+    /// nothing, except a bye, which marks that friend away.
+    static func apply(_ message: CrewMessage, to members: [CrewMember], me: UUID, now: Date) -> [CrewMember] {
+        guard message.from != me else { return members }
+        var result = members
+        let name = String(message.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maximumName))
+        let index = result.firstIndex { $0.id == message.from }
+        switch message.kind {
+        case .bye:
+            if let index {
+                result[index].online = false
+                result[index].lastHeard = now
+                if let status = message.status { result[index].status = status }
+            }
+        case .hello, .status, .cheer:
+            guard let status = message.status else {
+                if let index { result[index].lastHeard = now; result[index].online = true }
+                return result
+            }
+            let member = CrewMember(id: message.from, name: name.isEmpty ? "A friend" : name, status: status,
+                                    lastHeard: now, online: true)
+            if let index { result[index] = member } else { result.append(member) }
+        }
+        return result
+    }
+
+    /// Marks friends away when they haven't been heard from in a while.
+    static func expire(_ members: [CrewMember], now: Date) -> [CrewMember] {
+        members.map { member in
+            var member = member
+            if member.online, now.timeIntervalSince(member.lastHeard) > quietLimit { member.online = false }
+            return member
+        }
+    }
+
+    /// A member's focus for the week starting at `weekStart`: zero if what they last sent
+    /// was for an earlier week.
+    static func weekSeconds(_ status: CrewStatus, weekStart: Date) -> Int {
+        status.weekStart == weekStart ? status.weekSeconds : 0
+    }
+
+    /// What a friend is doing as far as we can tell: someone away isn't focusing, and a
+    /// block that should have ended by now has.
+    static func current(_ member: CrewMember, now: Date) -> CrewStatus.Kind {
+        guard member.online else { return .idle }
+        if let ends = member.status.endsAt, ends < now.addingTimeInterval(-120), member.status.kind != .paused { return .idle }
+        return member.status.kind
+    }
+
+    /// Everyone, most focus this week first; ties go by name.
+    static func ranked(_ members: [CrewMember], weekStart: Date) -> [CrewMember] {
+        members.sorted {
+            let a = weekSeconds($0.status, weekStart: weekStart), b = weekSeconds($1.status, weekStart: weekStart)
+            return a != b ? a > b : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    static func canCheer(lastCheer: Date?, now: Date) -> Bool {
+        guard let lastCheer else { return true }
+        return now.timeIntervalSince(lastCheer) >= cheerGap
+    }
+}
