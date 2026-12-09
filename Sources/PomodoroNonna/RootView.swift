@@ -176,15 +176,22 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .top) {
-            if let cheer = CrewLink.shared.incomingCheer {
-                CheerToast(cheer: cheer) {
-                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { CrewLink.shared.dismissCheer() }
+            VStack(spacing: 8) {
+                if let invite = CrewLink.shared.invite {
+                    CrewInviteBanner(invite: invite)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
-                .padding(.top, 14)
-                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                if let cheer = CrewLink.shared.incomingCheer {
+                    CheerToast(cheer: cheer) {
+                        withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { CrewLink.shared.dismissCheer() }
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
             }
+            .padding(.top, 14)
         }
         .animation(reduceMotion ? nil : NonnaMotion.settle, value: CrewLink.shared.incomingCheer)
+        .animation(reduceMotion ? nil : NonnaMotion.settle, value: CrewLink.shared.invite)
         .onChange(of: model.reflectionSession == nil) { _, _ in model.showNextAward() }
         .onChange(of: model.status) { _, _ in model.showNextAward() }
         .background {

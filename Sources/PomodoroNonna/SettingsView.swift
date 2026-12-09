@@ -55,6 +55,12 @@ struct SettingsView: View {
                 step: 5,
                 binding: settingsBinding(\.focusMinutes)
             )
+            if let plan = model.focusPlan, plan.level.focusMinutes != model.settings.focusMinutes {
+                Text("Your focus plan is at \(plan.level.focusMinutes) min. Blocks use this setting instead. Longer blocks still count toward the next level.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             StepperRow(
                 title: "Short break",
                 value: "\(model.settings.shortBreakMinutes) min",

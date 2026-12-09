@@ -37,7 +37,10 @@ final class StudyGroup: NSObject {
         var id: MCPeerID { peer }
     }
 
-    private(set) var role: Role = .none
+    private(set) var role: Role = .none {
+        // The crew sees which session you're in, so they can join it.
+        didSet { if role != oldValue { CrewLink.shared.timerChanged() } }
+    }
     /// Groups found nearby while looking.
     private(set) var nearby: [NearbyGroup] = []
     /// First names of everyone in the group, host first.
@@ -101,6 +104,12 @@ final class StudyGroup: NSObject {
     /// While in an online group: its code, shown so it can be passed on to friends.
     private(set) var onlineCode: String?
     var isOnline: Bool { onlineCode != nil }
+    /// The online session you lead or follow, for your crew to join. Nil while joining or offline.
+    var sessionCode: String? { role == .hosting || isFollowing ? onlineCode : nil }
+    /// Friends in your group whose Pomofocus is too old to send its version, so the group's
+    /// awards may not reach them. Shown to the host.
+    private(set) var olderFriends: Set<String> = []
+    static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     @ObservationIgnored private var relay: RelayConnection?
     @ObservationIgnored private var groupKey: SymmetricKey?
     @ObservationIgnored private var myOnlineID = ""
@@ -275,6 +284,7 @@ final class StudyGroup: NSObject {
         lastSent = nil
         names = [:]
         members = []
+        olderFriends = []
         role = .none
     }
 
@@ -303,6 +313,7 @@ final class StudyGroup: NSObject {
             let first = peerFocus[peer] == nil
             names[peer] = message.name.map { String($0.prefix(30)) } ?? peer.displayName
             peerFocus[peer] = max(0, message.focus ?? 0)
+            noteVersion(of: names[peer] ?? peer.displayName, message.version)
             refreshMembers()
             if first { broadcast(force: true) }
             return
@@ -367,7 +378,7 @@ final class StudyGroup: NSObject {
                 if heartbeat == nil { startBeat(every: 15) }
             } else if state == .notConnected {
                 // Out of range or the host ended it: keep the timer going on its own.
-                lastProblem = isFollowing ? "Lost touch with the group. Your timer carries on." : "Couldn't join that group."
+                lastProblem = isFollowing ? "Lost touch with the session. Your timer carries on." : "Couldn't join that session."
                 let problem = lastProblem
                 leave()
                 lastProblem = problem
@@ -386,6 +397,12 @@ final class StudyGroup: NSObject {
             now = [myName] + session.connectedPeers.map { names[$0] ?? $0.displayName }.sorted()
         }
         if now != members { members = now }
+        let stillHere = olderFriends.intersection(now)
+        if stillHere != olderFriends { olderFriends = stillHere }
+    }
+
+    private func noteVersion(of name: String, _ version: String?) {
+        if version == nil { olderFriends.insert(name) } else { olderFriends.remove(name) }
     }
 
     fileprivate func found(_ peer: MCPeerID, info: [String: String]?) {
@@ -442,7 +459,7 @@ extension StudyGroup {
             MainActor.assumeIsolated {
                 guard let self, case .joining = self.role else { return }
                 self.leave()
-                self.lastProblem = "No group is open with that code. Check it with your friend."
+                self.lastProblem = "No session is open with that code. Check it with your friend."
             }
         }
         RunLoop.main.add(deadline, forMode: .common)
@@ -497,7 +514,7 @@ extension StudyGroup {
             if role != .none { lastProblem = Self.reconnecting }
         case .full:
             leave()
-            lastProblem = "That group is full. It takes up to \(Self.maximumMembers) people."
+            lastProblem = "That session is full. It takes up to \(Self.maximumMembers) people."
         case let .message(data):
             guard let groupKey, let plain = try? GroupCode.open(data, with: groupKey),
                   let envelope = try? JSONDecoder().decode(OnlineEnvelope.self, from: plain) else {
@@ -516,7 +533,9 @@ extension StudyGroup {
         case .hello:
             guard role == .hosting else { return }
             let isNew = onlineFriends[from] == nil
-            onlineFriends[from] = (String((message.name ?? "A friend").prefix(30)), Date(), max(0, message.focus ?? 0))
+            let name = String((message.name ?? "A friend").prefix(30))
+            onlineFriends[from] = (name, Date(), max(0, message.focus ?? 0))
+            noteVersion(of: name, message.version)
             refreshMembers()
             if isNew { broadcast(force: true) }
         case .bye:
@@ -528,7 +547,7 @@ extension StudyGroup {
             } else if from == hostOnlineID {
                 let host = hostTimer?.hostName ?? "The host"
                 leave()
-                lastProblem = "\(host) ended the group."
+                lastProblem = "\(host) ended the session."
             }
         case .timer, .ended:
             guard role != .hosting else { return }
@@ -545,7 +564,7 @@ extension StudyGroup {
     /// Hello, with this Mac's focus since joining, to the host by whichever route.
     private func sendHello() {
         let focus = joinedAt.map { model?.focusSeconds(since: $0) ?? 0 }
-        let hello = GroupMessage(kind: .hello, name: myName, focus: focus)
+        let hello = GroupMessage(kind: .hello, name: myName, focus: focus, version: Self.appVersion)
         if isOnline {
             sendOnline(hello)
         } else if let hostPeer {
@@ -582,7 +601,7 @@ extension StudyGroup {
         guard let code = GroupCode.normalize(url.lastPathComponent) else { return }
         pendingCode = code
         if isInGroup, onlineCode != code {
-            lastProblem = "You opened a link to another group. Leave this one to join it."
+            lastProblem = "You opened a link to another session. Leave this one to join it."
         }
     }
 
@@ -627,7 +646,7 @@ extension StudyGroup: MCNearbyServiceAdvertiserDelegate {
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         Task { @MainActor in
             self.leave()
-            self.lastProblem = "Couldn't start the group. Allow Pomofocus in System Settings → Privacy & Security → Local Network."
+            self.lastProblem = "Couldn't start the session. Allow Pomofocus in System Settings → Privacy & Security → Local Network."
         }
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A crew: a few friends who keep one code, see who's focusing right now and everyone's
-/// hours this week, and can cheer each other on. Messages go through the same relay as
+/// hours this week, cheer each other on and join each other's study sessions. Messages go through the same relay as
 /// online study groups, sealed with a key made from the crew code. Nothing is stored on
 /// the relay, so you see a friend while their Pomofocus is open, and their last week's
 /// total after that.
@@ -19,6 +19,9 @@ struct CrewStatus: Codable, Equatable, Sendable {
     var weekSeconds: Int
     /// The first moment of the week `weekSeconds` belongs to.
     var weekStart: Date
+    /// The code of the online study session this friend is in, so the crew can join it.
+    /// Older versions leave it out.
+    var groupCode: String? = nil
 }
 
 struct CrewMessage: Codable, Equatable, Sendable {
@@ -27,6 +30,8 @@ struct CrewMessage: Codable, Equatable, Sendable {
         case hello
         case status
         case cheer
+        /// "Come and study with me", with the session's code. Older versions ignore it.
+        case invite
         /// Leaving for now (quitting or going to sleep).
         case bye
     }
@@ -37,6 +42,16 @@ struct CrewMessage: Codable, Equatable, Sendable {
     var status: CrewStatus?
     /// Who a cheer is for.
     var to: UUID?
+    /// With `invite`: the study session's code.
+    var code: String? = nil
+}
+
+/// A friend asked you to join their study session.
+struct CrewInvite: Equatable, Sendable {
+    var from: UUID
+    var name: String
+    var code: String
+    var at: Date
 }
 
 struct CrewMember: Codable, Identifiable, Equatable, Sendable {
@@ -68,7 +83,7 @@ enum CrewRoster {
                 result[index].lastHeard = now
                 if let status = message.status { result[index].status = status }
             }
-        case .hello, .status, .cheer:
+        case .hello, .status, .cheer, .invite:
             guard let status = message.status else {
                 if let index { result[index].lastHeard = now; result[index].online = true }
                 return result
@@ -109,6 +124,22 @@ enum CrewRoster {
             let a = weekSeconds($0.status, weekStart: weekStart), b = weekSeconds($1.status, weekStart: weekStart)
             return a != b ? a > b : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
+    }
+
+    /// An invite stays up for an hour, until you're in that session, or until the friend
+    /// who sent it is somewhere else.
+    static let inviteLife: TimeInterval = 60 * 60
+
+    static func inviteIsOpen(_ invite: CrewInvite, members: [CrewMember], mySession: String?, now: Date) -> Bool {
+        guard now.timeIntervalSince(invite.at) < inviteLife, mySession != invite.code else { return false }
+        guard let sender = members.first(where: { $0.id == invite.from }) else { return true }
+        return sender.online && sender.status.groupCode == invite.code
+    }
+
+    /// The session you could join with this friend: they're here, in one, and it isn't yours.
+    static func joinableSession(_ member: CrewMember, mySession: String?, now: Date) -> String? {
+        guard member.online, let code = member.status.groupCode, code != mySession else { return nil }
+        return code
     }
 
     static func canCheer(lastCheer: Date?, now: Date) -> Bool {

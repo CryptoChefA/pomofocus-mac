@@ -247,6 +247,15 @@ struct FocusPlan: Codable, Equatable, Sendable {
         return max(min(10, base), base - easing(sessions: sessions, now: now, calendar: calendar))
     }
 
+    /// The next focus block's length when Settings asks for `setting` minutes. The setting
+    /// wins, longer or shorter than the plan's level; the plan only trims it for a while,
+    /// after a rough block or days away, by as much as it would trim its own level.
+    func focusMinutes(setting: Int, sessions: [FocusSession], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let trim = max(0, level.focusMinutes - nextFocusMinutes(sessions: sessions, now: now, calendar: calendar))
+        guard trim > 0 else { return setting }
+        return max(min(10, setting), setting - trim)
+    }
+
     /// A block that took a lot: kept going well past its end, or broken up by pauses.
     static func wasDemanding(_ block: FocusSession) -> Bool {
         let pauses = max(0, (block.activeIntervals?.count ?? 1) - 1)

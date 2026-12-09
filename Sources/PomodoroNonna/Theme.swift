@@ -449,9 +449,11 @@ struct NonnaCard<Content: View>: View {
 struct NonnaButtonStyle: ButtonStyle {
     var color: Color = NonnaTheme.terracotta
     var prominent = true
+    /// Smaller, for rows that hold several buttons.
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        NonnaButtonBody(configuration: configuration, color: color, prominent: prominent)
+        NonnaButtonBody(configuration: configuration, color: color, prominent: prominent, compact: compact)
     }
 }
 
@@ -459,15 +461,16 @@ private struct NonnaButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let color: Color
     let prominent: Bool
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
     var body: some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: compact ? 12 : 13, weight: .medium))
             .foregroundStyle(prominent ? NonnaTheme.onAccent : NonnaTheme.ink)
-            .padding(.horizontal, 17)
-            .frame(minHeight: 40)
+            .padding(.horizontal, compact ? 12 : 17)
+            .frame(minHeight: compact ? 30 : 40)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(prominent ? color : NonnaTheme.pane(NonnaTheme.raisedPaper))

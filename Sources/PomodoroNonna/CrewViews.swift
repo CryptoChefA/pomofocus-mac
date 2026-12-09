@@ -1,42 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The crew's round button beside Study together. A dot shows when a friend is focusing.
-struct CrewButton: View {
-    let action: () -> Void
-    @State private var hovering = false
-    private var crew: CrewLink { CrewLink.shared }
-
-    var body: some View {
-        let inCrew = crew.isInCrew
-        let focusing = CrewStrip.focusing(crew.members, now: Date()).count
-        Button(action: action) {
-            Image(systemName: inCrew ? "person.3.fill" : "person.3")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(inCrew ? NonnaTheme.terracotta : NonnaTheme.secondaryInk.opacity(hovering ? 1 : 0.75))
-                .frame(width: 40, height: 40)
-                .background(NonnaTheme.pane(NonnaTheme.raisedPaper, hovering ? 1 : 0.7), in: Circle())
-                .overlay { Circle().stroke(inCrew ? NonnaTheme.terracotta.opacity(0.5) : NonnaTheme.line, lineWidth: 0.8) }
-                .overlay(alignment: .topTrailing) {
-                    if focusing > 0 {
-                        Circle()
-                            .fill(NonnaTheme.sage)
-                            .frame(width: 9, height: 9)
-                            .overlay { Circle().stroke(NonnaTheme.cream, lineWidth: 1.5) }
-                            .offset(x: -2, y: 2)
-                    }
-                }
-                .scaleEffect(hovering ? 1.05 : 1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(NonnaMotion.quick, value: hovering)
-        .help(inCrew ? "Your crew" : "Keep a crew of friends")
-        .accessibilityLabel(focusing > 0 ? "Crew, \(focusing) focusing" : "Crew")
-    }
-}
-
 /// "Hana and Theo are focusing", under the timer while friends are at it.
 struct CrewStrip: View {
     let action: () -> Void
@@ -104,6 +68,35 @@ struct CrewAvatar: View {
 }
 
 /// "Hana cheered you on", for a few seconds at the top of the window.
+/// "Hana wants to study together", at the top of the window, with Join.
+struct CrewInviteBanner: View {
+    let invite: CrewInvite
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.2.fill")
+                .foregroundStyle(NonnaTheme.terracotta)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(invite.name) wants to study together")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NonnaTheme.ink)
+                Text("Your timer follows theirs. Anything you're timing now is saved first.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
+            }
+            Button("Not Now") { CrewLink.shared.dismissInvite() }
+                .buttonStyle(NonnaButtonStyle(prominent: false))
+            Button("Join") { CrewLink.shared.acceptInvite() }
+                .buttonStyle(NonnaButtonStyle())
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(NonnaTheme.pane(NonnaTheme.raisedPaper, 0.97), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(NonnaTheme.line, lineWidth: 0.8) }
+        .shadow(color: NonnaTheme.shadow, radius: 14, y: 6)
+    }
+}
+
 struct CheerToast: View {
     let cheer: CrewCheer
     let onClose: () -> Void
@@ -129,9 +122,9 @@ struct CheerToast: View {
 }
 
 /// Start or join a crew, and see everyone in it.
-struct CrewSheet: View {
-    let onClose: () -> Void
-    @AppStorage("displayName") private var displayName = ""
+/// Your crew, inside Study together: who's focusing, this week's hours, cheers, and a Join
+/// button beside anyone in a session.
+struct CrewSection: View {
     @State private var typedCode = ""
     @State private var badCode = false
     @State private var confirmsLeave = false
@@ -139,52 +132,33 @@ struct CrewSheet: View {
     private var crew: CrewLink { CrewLink.shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(crew.isInCrew ? "Your crew" : "Crew")
-                    .font(.system(size: 22, weight: .semibold))
-                Text("A few friends keep one code. You see who's focusing and everyone's hours this week, and you can cheer each other on. Your crew sees your first name, your timer and your focus hours, never your tasks or notes.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(NonnaTheme.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Your crew")
+                    .font(.system(size: 13, weight: .semibold))
+                    .help("A few friends who keep one code. Starting a session invites them.")
+                Spacer()
+                if let code = crew.code {
+                    Text(code)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                        .textSelection(.enabled)
+                    copyButton("Copy Link", value: CrewLink.joinLink(for: code))
+                }
             }
-
-            HStack(spacing: 10) {
-                Text("Your name")
-                    .font(.system(size: 12, weight: .medium))
-                TextField("First name", text: $displayName)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 200)
-                Text("What your crew sees")
-                    .font(.system(size: 10))
-                    .foregroundStyle(NonnaTheme.secondaryInk)
-            }
-
-            Divider().overlay(NonnaTheme.line)
-
             if let pending = crew.pendingCode {
                 pendingRow(pending)
             }
-
             if let code = crew.code {
                 inCrew(code)
+                Button("Leave crew") { confirmsLeave = true }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.secondaryInk)
             } else {
                 notInCrew
             }
-
-            HStack {
-                if crew.isInCrew {
-                    Button("Leave Crew") { confirmsLeave = true }
-                        .buttonStyle(NonnaButtonStyle(prominent: false))
-                }
-                Spacer()
-                Button("Done", action: onClose)
-                    .buttonStyle(NonnaButtonStyle())
-                    .keyboardShortcut(.defaultAction)
-            }
         }
-        .padding(26)
-        .frame(width: 480)
         .confirmationDialog("Leave your crew?", isPresented: $confirmsLeave) {
             Button("Leave Crew", role: .destructive) { crew.leave() }
         } message: {
@@ -193,47 +167,44 @@ struct CrewSheet: View {
     }
 
     private func pendingRow(_ code: String) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Join the crew from your link")
+                Text("Join crew \(code) from your link")
                     .font(.system(size: 13, weight: .semibold))
-                Text(crew.isInCrew ? "Code \(code). You'll leave your current crew." : "Code \(code).")
-                    .font(.system(size: 11))
-                    .foregroundStyle(NonnaTheme.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
+                if crew.isInCrew {
+                    Text("You'll leave your current crew.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                }
             }
             Spacer(minLength: 8)
             Button("Not Now") { crew.dismissPendingCode() }
-                .buttonStyle(NonnaButtonStyle(prominent: false))
+                .buttonStyle(NonnaButtonStyle(prominent: false, compact: true))
             Button("Join") { crew.join(code) }
-                .buttonStyle(NonnaButtonStyle())
+                .buttonStyle(NonnaButtonStyle(compact: true))
         }
-        .padding(12)
+        .padding(10)
         .background(NonnaTheme.pane(NonnaTheme.raisedPaper, 0.8), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var notInCrew: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Button("Start a Crew") { crew.create() }
-                .buttonStyle(NonnaButtonStyle())
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Have a code?")
-                    .font(.system(size: 12, weight: .medium))
-                HStack(spacing: 8) {
-                    TextField("XXXX-XXXX", text: $typedCode)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 13, design: .monospaced))
-                        .frame(width: 140)
-                        .onSubmit(join)
-                    Button("Join", action: join)
-                        .buttonStyle(NonnaButtonStyle(prominent: false))
-                        .disabled(typedCode.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                if badCode {
-                    Text("A crew code is 8 letters and numbers, like K7QM-4XRP.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(NonnaTheme.alert)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button("Start a Crew") { crew.create() }
+                    .buttonStyle(NonnaButtonStyle(prominent: false, compact: true))
+                Spacer(minLength: 12)
+                TextField("Crew code", text: $typedCode)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 120)
+                    .onSubmit(join)
+                Button("Join", action: join)
+                    .buttonStyle(NonnaButtonStyle(prominent: false, compact: true))
+                    .disabled(typedCode.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if badCode {
+                Text("A crew code is 8 letters and numbers, like K7QM-4XRP.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(NonnaTheme.alert)
             }
         }
     }
@@ -244,15 +215,7 @@ struct CrewSheet: View {
     }
 
     private func inCrew(_ code: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Text(code)
-                    .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                    .textSelection(.enabled)
-                Spacer()
-                copyButton("Copy Code", value: code)
-                copyButton("Copy Link", value: CrewLink.joinLink(for: code))
-            }
+        VStack(alignment: .leading, spacing: 8) {
             if let problem = crew.problem {
                 Text(problem)
                     .font(.system(size: 11))
@@ -278,24 +241,18 @@ struct CrewSheet: View {
                 if copied == title { copied = nil }
             }
         }
-        .buttonStyle(NonnaButtonStyle(prominent: false))
+        .buttonStyle(NonnaButtonStyle(prominent: false, compact: true))
     }
 
     private func roster(now: Date) -> some View {
         let week = crew.weekStart
         let everyone = CrewRoster.ranked(crew.members + [crew.meAsMember].compactMap { $0 }, weekStart: week)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("This week")
-                    .font(.system(size: 12, weight: .semibold))
-                Spacer()
-            }
-            .padding(.bottom, 8)
             if everyone.count < 2 {
-                Text("Nobody else yet. Send your friends the link or the code.")
+                Text("Nobody else yet. Send friends the link.")
                     .font(.system(size: 12))
                     .foregroundStyle(NonnaTheme.secondaryInk)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 6)
             }
             ScrollView {
                 VStack(spacing: 2) {
@@ -304,7 +261,7 @@ struct CrewSheet: View {
                     }
                 }
             }
-            .frame(maxHeight: 300)
+            .frame(maxHeight: 240)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -321,9 +278,15 @@ struct CrewSheet: View {
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
             Spacer(minLength: 8)
+            if !isMe, CrewRoster.joinableSession(member, mySession: StudyGroup.shared.sessionCode, now: now) != nil {
+                Button("Join") { crew.joinSession(of: member) }
+                    .buttonStyle(NonnaButtonStyle(compact: true))
+                    .help("Join \(member.name)'s session. Your timer follows theirs.")
+            }
             Text(CrewRoster.weekSeconds(member.status, weekStart: week).focusDurationString)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .foregroundStyle(NonnaTheme.ink)
+                .help("Focus this week")
             if !isMe {
                 let cheered = crew.lastCheered[member.id].map { now.timeIntervalSince($0) < CrewRoster.cheerGap } ?? false
                 Button {
@@ -333,7 +296,7 @@ struct CrewSheet: View {
                         .labelStyle(.iconOnly)
                         .frame(width: 18)
                 }
-                .buttonStyle(NonnaButtonStyle(prominent: false))
+                .buttonStyle(NonnaButtonStyle(prominent: false, compact: true))
                 .disabled(!crew.canCheer(member))
                 .help(cheered ? "Cheered" : "Cheer \(member.name) on")
                 // Away friends can't be cheered; the space stays so the hours line up.
@@ -341,13 +304,19 @@ struct CrewSheet: View {
                 .accessibilityHidden(!member.online)
             }
         }
-        .padding(.vertical, 7)
-        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
         .background(isMe ? NonnaTheme.pane(NonnaTheme.raisedPaper, 0.6) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     static func status(_ member: CrewMember, isMe: Bool, now: Date) -> String {
+        let doing = activity(member, isMe: isMe, now: now)
+        guard member.status.groupCode != nil, member.online || isMe else { return doing }
+        return doing == "Here" ? "In a session" : "In a session, \(doing.prefix(1).lowercased() + doing.dropFirst())"
+    }
+
+    private static func activity(_ member: CrewMember, isMe: Bool, now: Date) -> String {
         switch CrewRoster.current(member, now: now) {
         case .focusing:
             if let ends = member.status.endsAt, ends > now {

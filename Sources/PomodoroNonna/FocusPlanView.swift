@@ -57,7 +57,7 @@ struct FocusPlanView: View {
         if done >= target {
             return done > target ? "You're past today's goal." : "Done for today. Enjoy your reward."
         }
-        let next = plan.nextFocusMinutes(sessions: model.sessions)
+        let next = plan.focusMinutes(setting: model.settings.focusMinutes, sessions: model.sessions)
         if plan.easing(sessions: model.sessions) > 0 {
             return "That last block was hard, so the next one is \(next) minutes. Finish it to get your usual length back."
         }
@@ -66,6 +66,9 @@ struct FocusPlanView: View {
         }
         if missedYesterday {
             return "Yesterday was a day off. One block today keeps the habit going."
+        }
+        if model.settings.focusMinutes != plan.level.focusMinutes {
+            return "Each block is \(model.settings.focusMinutes) minutes, as set in Settings. Starting is the hard part."
         }
         return "Each block is \(plan.level.focusMinutes) minutes. Starting is the hard part."
     }
@@ -691,10 +694,7 @@ struct PlanChangeBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(up ? (change.isFinal ? "Target reached" : "Level up") : "Consolidating")
                     .font(.system(size: 14, weight: .semibold))
-                Text(up
-                     ? (change.isFinal ? "\(change.level.focusMinutes)-minute blocks are yours now."
-                        : "You're up to \(change.level.focusMinutes)-minute blocks with \(change.level.breakMinutes)-minute breaks, starting with your next block.")
-                     : "The last level was a stretch, so you're back to \(change.level.focusMinutes)-minute blocks. A few wins here and you'll climb again.")
+                Text(change.message)
                     .font(.system(size: 12))
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }

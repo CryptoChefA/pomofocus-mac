@@ -62,6 +62,28 @@ check(CrewRoster.canCheer(lastCheer: now.addingTimeInterval(-601), now: now), "a
 let encoded = try! JSONEncoder().encode(message(.status, hana))
 check((try? JSONDecoder().decode(CrewMessage.self, from: encoded)) == message(.status, hana), "messages survive the trip")
 
+// Inviting the crew to a study session.
+var inSession = status(.focusing, ends: now.addingTimeInterval(600))
+inSession.groupCode = "K7QM-4XRP"
+var invite = message(.invite, hana, "Hana", inSession)
+invite.code = "K7QM-4XRP"
+let invited = CrewRoster.apply(invite, to: [], me: me, now: now)
+check(invited.first?.status.groupCode == "K7QM-4XRP", "an invite carries the session with it")
+let ask = CrewInvite(from: hana, name: "Hana", code: "K7QM-4XRP", at: now)
+check(CrewRoster.inviteIsOpen(ask, members: invited, mySession: nil, now: now), "an invite is open while Hana is in that session")
+check(!CrewRoster.inviteIsOpen(ask, members: invited, mySession: "K7QM-4XRP", now: now), "and closes once you're in it")
+check(!CrewRoster.inviteIsOpen(ask, members: invited, mySession: nil, now: now.addingTimeInterval(3601)), "or after an hour")
+let movedOn = CrewRoster.apply(message(.status, hana, "Hana", status(.idle)), to: invited, me: me, now: now)
+check(!CrewRoster.inviteIsOpen(ask, members: movedOn, mySession: nil, now: now), "or when Hana's session is over")
+check(CrewRoster.joinableSession(invited[0], mySession: nil, now: now) == "K7QM-4XRP", "a friend in a session can be joined")
+check(CrewRoster.joinableSession(invited[0], mySession: "K7QM-4XRP", now: now) == nil, "but not the one you're in")
+var awayInSession = invited[0]; awayInSession.online = false
+check(CrewRoster.joinableSession(awayInSession, mySession: nil, now: now) == nil, "or a friend who's away")
+let oldStatus = Data(#"{"kind":"focusing","weekSeconds":60,"weekStart":0}"#.utf8)
+check((try? JSONDecoder().decode(CrewStatus.self, from: oldStatus))?.groupCode == nil, "an older Mac's status still reads")
+let futureKind = Data(#"{"kind":"wave","from":"\#(hana.uuidString)","name":"Hana"}"#.utf8)
+check((try? JSONDecoder().decode(CrewMessage.self, from: futureKind)) == nil, "a kind this version doesn't know is dropped")
+
 // Crews and study groups with the same code never share a room or a key.
 let group = GroupCode.keys(for: "K7QM-4XRP")
 let crew = GroupCode.keys(for: "K7QM-4XRP", purpose: .crew)

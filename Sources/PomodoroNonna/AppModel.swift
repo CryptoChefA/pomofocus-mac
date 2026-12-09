@@ -1077,6 +1077,22 @@ final class AppModel {
         let adjustment: FocusPlan.Adjustment
         let level: FocusPlan.Level
         let isFinal: Bool
+        /// The focus length set in Settings, when it differs from the plan's and stays.
+        var ownMinutes: Int? = nil
+
+        /// What changed, in a sentence, for the banner and the notification.
+        var message: String {
+            let up = adjustment == .levelUp
+            if let ownMinutes {
+                return up
+                    ? "You've earned \(level.focusMinutes)-minute blocks. Yours stay at \(ownMinutes) minutes, as set in Settings."
+                    : "Your plan stepped back to \(level.focusMinutes)-minute blocks. Yours stay at \(ownMinutes) minutes, as set in Settings."
+            }
+            if !up { return "The last level was a stretch, so you're back to \(level.focusMinutes)-minute blocks. A few wins here and you'll climb again." }
+            return isFinal
+                ? "\(level.focusMinutes)-minute blocks are yours now."
+                : "You're up to \(level.focusMinutes)-minute blocks with \(level.breakMinutes)-minute breaks, starting with your next block."
+        }
     }
 
     var focusPlan: FocusPlan? { data.focusPlan }
@@ -1103,10 +1119,16 @@ final class AppModel {
 
     /// Points the timer at the plan's current level. The breathing ritual stays on: a
     /// calm, identical start is part of the plan.
-    private func applyPlanSettings(_ plan: FocusPlan) {
+    /// When the plan moves on its own (`from` the old level), a focus or break length the
+    /// person set themselves in Settings stays; only one still matching the old level moves.
+    private func applyPlanSettings(_ plan: FocusPlan, from old: FocusPlan.Level? = nil) {
         updateSettings { settings in
-            settings.focusMinutes = plan.level.focusMinutes
-            settings.shortBreakMinutes = plan.level.breakMinutes
+            if old == nil || settings.focusMinutes == old?.focusMinutes {
+                settings.focusMinutes = plan.level.focusMinutes
+            }
+            if old == nil || settings.shortBreakMinutes == old?.breakMinutes {
+                settings.shortBreakMinutes = plan.level.breakMinutes
+            }
             settings.longBreakMinutes = plan.longBreakMinutes
             settings.longBreakEvery = plan.longBreakEvery
             settings.dailyGoalMinutes = plan.dailyGoalMinutes
@@ -1137,24 +1159,17 @@ final class AppModel {
 
     private func evaluatePlanProgress() {
         guard var plan = data.focusPlan, let adjustment = plan.adjustment(sessions: data.sessions) else { return }
+        let old = plan.level
         plan.levelIndex += adjustment == .levelUp ? 1 : -1
         plan.levelStartedAt = Date()
         data.focusPlan = plan
-        planChange = PlanChange(adjustment: adjustment, level: plan.level, isFinal: plan.isFinalLevel)
-        applyPlanSettings(plan)
-        guard adjustment == .levelUp else {
-            let content = UNMutableNotificationContent()
-            content.title = "Consolidating at \(plan.level.focusMinutes) minutes"
-            content.body = "The last level was a stretch. A few wins at \(plan.level.focusMinutes)-minute blocks and you'll climb again."
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-            return
-        }
-
+        applyPlanSettings(plan, from: old)
+        let change = PlanChange(adjustment: adjustment, level: plan.level, isFinal: plan.isFinalLevel,
+                                ownMinutes: settings.focusMinutes == plan.level.focusMinutes ? nil : settings.focusMinutes)
+        planChange = change
         let content = UNMutableNotificationContent()
-        content.title = plan.isFinalLevel ? "Target reached" : "Level up"
-        content.body = plan.isFinalLevel
-            ? "\(plan.level.focusMinutes)-minute blocks are yours now."
-            : "You're up to \(plan.level.focusMinutes)-minute blocks with \(plan.level.breakMinutes)-minute breaks, starting with your next block."
+        content.title = adjustment == .levelUp ? (plan.isFinalLevel ? "Target reached" : "Level up") : "Consolidating at \(plan.level.focusMinutes) minutes"
+        content.body = change.message
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
@@ -1687,7 +1702,7 @@ final class AppModel {
 
     private func duration(for phase: TimerPhase) -> Int {
         switch phase {
-        case .focus: min(focusPlan?.nextFocusMinutes(sessions: data.sessions) ?? settings.focusMinutes, settings.focusMinutes) * 60
+        case .focus: (focusPlan?.focusMinutes(setting: settings.focusMinutes, sessions: data.sessions) ?? settings.focusMinutes) * 60
         case .shortBreak:
             // With a plan, a demanding or rough block earns a longer break.
             if let plan = focusPlan, plan.level.breakMinutes == settings.shortBreakMinutes {

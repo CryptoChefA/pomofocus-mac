@@ -49,6 +49,8 @@ struct GroupMessage: Codable, Sendable {
     var timer: GroupTimer?
     /// With `hello`: seconds this friend has focused since joining, for the shared goal.
     var focus: Int? = nil
+    /// With `hello`: the friend's Pomofocus version. Versions before 0.26.2 leave it out.
+    var version: String? = nil
 }
 
 /// A group's shared goal: minutes of focus, everyone's added together.

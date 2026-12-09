@@ -14,6 +14,11 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.26.2", [
+            Item(icon: "person.2", title: "Invite your crew to study", detail: "Study together and your crew are now one sheet, opened from the people button on the Focus screen. Start a session and your whole crew gets an invite to join your timer. A friend who's in a session shows Join beside their name."),
+            Item(icon: "timer", title: "Your block length wins", detail: "Focus duration in Settings now sets how long blocks are, even with a focus plan. Longer blocks still count toward the plan's next level."),
+            Item(icon: "arrow.down.circle", title: "Group awards", detail: "When you lead a session, you see which friends need to update Pomofocus to get group awards."),
+        ]),
         ("0.26.1", [
             Item(icon: "lock", title: "Strict site blocking", detail: "In Settings, under Site blocking, turn on Strict. Once a focus block starts, you can't turn blocking off or remove sites until it ends."),
         ]),

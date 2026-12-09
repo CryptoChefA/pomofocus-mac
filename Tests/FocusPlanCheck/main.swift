@@ -253,4 +253,17 @@ let earnedWell = [felt(0, 60, rating: 4), felt(0, 120, rating: 3), felt(1, 60, r
 check(feel.adjustment(sessions: earnedWell, calendar: calendar) == .levelUp, "steady blocks over two days still climb")
 let cutShortPair = [felt(1, 60, rating: nil, focused: 15), felt(1, 120, rating: nil, focused: 12)]
 check(feel.adjustment(sessions: cutShortPair, calendar: calendar) == .stepBack, "two blocks cut well short step back")
+// The length set in Settings wins over the plan's level, longer or shorter.
+let afterDay1 = start.addingTimeInterval(86_400 + 4 * 3_600)
+check(feel.focusMinutes(setting: 60, sessions: [], now: afterDay1, calendar: calendar) == 60, "a longer setting is used as is")
+check(feel.focusMinutes(setting: 20, sessions: [], now: afterDay1, calendar: calendar) == 20, "a shorter setting is used as is")
+check(feel.focusMinutes(setting: 35, sessions: [], now: afterDay1, calendar: calendar) == 35, "a setting matching the level is unchanged")
+let oneRough = [felt(1, 60, rating: 1)]
+check(feel.focusMinutes(setting: 60, sessions: oneRough, now: afterDay1, calendar: calendar) == 55, "a rough block today trims a longer setting by five")
+check(feel.focusMinutes(setting: 12, sessions: [felt(1, 60, rating: 1), felt(1, 120, rating: 1)], now: afterDay1, calendar: calendar) == 10, "trimming never goes under ten minutes")
+// A longer block still counts toward the next level.
+let longer = [felt(0, 60, rating: 4, focused: 60), felt(0, 120, rating: 4, focused: 60), felt(1, 60, rating: 4, focused: 60), felt(1, 120, rating: 4, focused: 60)].map { block -> FocusSession in
+    var b = block; b.plannedSeconds = 60 * 60; return b
+}
+check(feel.adjustment(sessions: longer, calendar: calendar) == .levelUp, "60-minute blocks earn the 35-minute level")
 print("Adaptive plan checks passed")

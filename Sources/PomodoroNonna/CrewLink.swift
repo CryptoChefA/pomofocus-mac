@@ -27,6 +27,8 @@ final class CrewLink {
     private(set) var connected = false
     private(set) var problem: String?
     private(set) var incomingCheer: CrewCheer?
+    /// A friend asking you to join their study session.
+    private(set) var invite: CrewInvite?
     private(set) var lastCheered: [UUID: Date] = [:]
     /// A code from a crew link, waiting for a click on Join.
     private(set) var pendingCode: String?
@@ -118,6 +120,7 @@ final class CrewLink {
         code = nil
         members = []
         lastCheered = [:]
+        invite = nil
         problem = nil
         UserDefaults.standard.removeObject(forKey: Self.codeKey)
         UserDefaults.standard.removeObject(forKey: Self.rosterKey)
@@ -153,16 +156,47 @@ final class CrewLink {
 
     func dismissCheer() { incomingCheer = nil }
 
+    // MARK: Studying together
+
+    /// Asks the whole crew to join the session you just started.
+    func inviteCrew() {
+        guard let code = StudyGroup.shared.sessionCode ?? StudyGroup.shared.onlineCode else { return }
+        send(.invite, code: code)
+    }
+
+    func acceptInvite() {
+        guard let invite else { return }
+        self.invite = nil
+        StudyGroup.shared.joinOnline(code: invite.code)
+    }
+
+    func dismissInvite() { invite = nil }
+
+    /// Joins the session a friend is in.
+    func joinSession(of member: CrewMember) {
+        guard let code = CrewRoster.joinableSession(member, mySession: StudyGroup.shared.sessionCode, now: Date()) else { return }
+        if invite?.code == code { invite = nil }
+        StudyGroup.shared.joinOnline(code: code)
+    }
+
+    private func refreshInvite() {
+        guard let open = invite else { return }
+        if !CrewRoster.inviteIsOpen(open, members: members, mySession: StudyGroup.shared.sessionCode, now: Date()) { invite = nil }
+    }
+
     // MARK: Your status
 
-    /// Called when your timer starts, pauses, finishes or moves to a break.
+    /// Called when your timer starts, pauses, finishes or moves to a break, and when you
+    /// join or leave a study session.
     func timerChanged() {
+        refreshInvite()
         guard connected else { return }
         statusTask?.cancel()
         statusTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, let now = myStatus() else { return }
-            if let lastSent, lastSent.kind == now.kind, Self.sameEnd(lastSent.endsAt, now.endsAt) { return }
+            if let lastSent, lastSent.kind == now.kind, Self.sameEnd(lastSent.endsAt, now.endsAt),
+               lastSent.groupCode == now.groupCode { return }
             send(.status)
         }
     }
@@ -195,8 +229,9 @@ final class CrewLink {
             kind = model.phase == .focus ? .focusing : .onBreak
             if model.status == .running { ends = now.addingTimeInterval(TimeInterval(model.remainingSeconds)) }
         }
-        if model.isBreathing { return CrewStatus(kind: .idle, endsAt: nil, weekSeconds: week, weekStart: start) }
-        return CrewStatus(kind: kind, endsAt: ends, weekSeconds: week, weekStart: start)
+        let session = StudyGroup.shared.sessionCode
+        if model.isBreathing { return CrewStatus(kind: .idle, endsAt: nil, weekSeconds: week, weekStart: start, groupCode: session) }
+        return CrewStatus(kind: kind, endsAt: ends, weekSeconds: week, weekStart: start, groupCode: session)
     }
 
     /// You, as your friends see you, for the list.
@@ -231,12 +266,17 @@ final class CrewLink {
               let message = try? JSONDecoder().decode(CrewMessage.self, from: plain) else { return }
         members = CrewRoster.apply(message, to: members, me: me, now: Date())
         persistRoster()
+        refreshInvite()
         switch message.kind {
         case .hello:
             send(.status)
         case .cheer where message.to == me:
             let name = members.first { $0.id == message.from }?.name ?? "A friend"
             showCheer(from: name)
+        case .invite:
+            guard message.from != me, let code = message.code, code != StudyGroup.shared.sessionCode else { return }
+            let name = members.first { $0.id == message.from }?.name ?? "A friend"
+            showInvite(CrewInvite(from: message.from, name: name, code: code, at: Date()))
         default:
             break
         }
@@ -258,15 +298,25 @@ final class CrewLink {
         }
     }
 
-    private func sealed(_ kind: CrewMessage.Kind, to: UUID? = nil) -> Data? {
+    private func showInvite(_ new: CrewInvite) {
+        invite = new
+        if !NSApp.isActive {
+            let content = UNMutableNotificationContent()
+            content.title = "\(new.name) wants to study together"
+            content.body = "Open Pomofocus to join their session."
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "crew.invite.\(new.code)", content: content, trigger: nil))
+        }
+    }
+
+    private func sealed(_ kind: CrewMessage.Kind, to: UUID? = nil, code: String? = nil) -> Data? {
         guard let key else { return nil }
-        let message = CrewMessage(kind: kind, from: me, name: myName, status: myStatus(), to: to)
+        let message = CrewMessage(kind: kind, from: me, name: myName, status: myStatus(), to: to, code: code)
         guard let plain = try? JSONEncoder().encode(message) else { return nil }
         return try? GroupCode.seal(plain, with: key)
     }
 
-    private func send(_ kind: CrewMessage.Kind, to: UUID? = nil) {
-        guard connected, let relay, let data = sealed(kind, to: to) else { return }
+    private func send(_ kind: CrewMessage.Kind, to: UUID? = nil, code: String? = nil) {
+        guard connected, let relay, let data = sealed(kind, to: to, code: code) else { return }
         if kind != .cheer { lastSent = myStatus() }
         relay.send(data)
     }

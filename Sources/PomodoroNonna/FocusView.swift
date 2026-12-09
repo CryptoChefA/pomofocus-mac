@@ -17,7 +17,6 @@ struct FocusView: View {
     /// until "Start" is pressed for it.
     @State private var browsedPhase: TimerPhase?
     @State private var showsStudyTogether = false
-    @State private var showsCrew = false
     /// The rough block whose suggestion was dismissed, so it doesn't come back.
     @State private var dismissedCoach: UUID?
     @Namespace private var phaseSelection
@@ -71,7 +70,6 @@ struct FocusView: View {
                             QuietClock()
                                 .padding(.trailing, 4)
                         }
-                        CrewButton { showsCrew = true }
                         TogetherButton { showsStudyTogether = true }
                         Button {
                             CinematicController.shared.enter(model: model)
@@ -103,7 +101,7 @@ struct FocusView: View {
                     }
 
                     if !CrewStrip.focusing(CrewLink.shared.members, now: Date()).isEmpty {
-                        CrewStrip { showsCrew = true }
+                        CrewStrip { showsStudyTogether = true }
                             .frame(maxWidth: 690)
                             .transition(.banner(reduceMotion: reduceMotion))
                     }
@@ -198,14 +196,11 @@ struct FocusView: View {
             if code != nil { showsStudyTogether = true }
         }
         .onAppear { if StudyGroup.shared.pendingCode != nil { showsStudyTogether = true } }
-        // A crew link opens the crew with its code ready.
+        // A crew link opens Study together, where the crew is, with its code ready.
         .onChange(of: CrewLink.shared.pendingCode) { _, code in
-            if code != nil { showsCrew = true }
+            if code != nil { showsStudyTogether = true }
         }
-        .onAppear { if CrewLink.shared.pendingCode != nil { showsCrew = true } }
-        .sheet(isPresented: $showsCrew) {
-            CrewSheet { showsCrew = false }
-        }
+        .onAppear { if CrewLink.shared.pendingCode != nil { showsStudyTogether = true } }
         .sheet(isPresented: $showsStudyTogether) {
             StudyTogetherSheet { showsStudyTogether = false }
                 .environment(model)
