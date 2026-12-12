@@ -168,6 +168,11 @@ final class CelebrationController {
         keyMonitor = nil
         guard let panel else { return }
         self.panel = nil
+        // The session's timelapse comes next, once the scene has faded.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(animated ? 650 : 0))
+            Timelapse.shared.showRevealIfPending()
+        }
         if let onDismiss {
             self.onDismiss = nil
             Task { @MainActor in
@@ -319,20 +324,7 @@ private struct CelebrationView: View {
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
 
-            VStack(spacing: 6) {
-                TimelineView(.animation(minimumInterval: 1.0 / 40, paused: !countdown)) { context in
-                    Text(Self.longClock(countedValue(at: context.date)))
-                        .font(.system(size: 112, weight: .light))
-                        .tracking(-4)
-                        .monospacedDigit()
-                        .onChange(of: context.date >= countStart.addingTimeInterval(Self.countDuration)) { _, done in
-                            if done { countdown = false }
-                        }
-                }
-                Text("Focused in total")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(NonnaTheme.secondaryInk)
-            }
+            clock
 
             pomodoroStrip
 
@@ -401,6 +393,23 @@ private struct CelebrationView: View {
                 )
         }
         .shadow(color: .black.opacity(0.6), radius: 50, y: 24)
+    }
+
+    private var clock: some View {
+        VStack(spacing: 6) {
+            TimelineView(.animation(minimumInterval: 1.0 / 40, paused: !countdown)) { context in
+                Text(Self.longClock(countedValue(at: context.date)))
+                    .font(.system(size: 112, weight: .light))
+                    .tracking(-4)
+                    .monospacedDigit()
+                    .onChange(of: context.date >= countStart.addingTimeInterval(Self.countDuration)) { _, done in
+                        if done { countdown = false }
+                    }
+            }
+            Text("Focused in total")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(NonnaTheme.secondaryInk)
+        }
     }
 
     private var divider: some View {

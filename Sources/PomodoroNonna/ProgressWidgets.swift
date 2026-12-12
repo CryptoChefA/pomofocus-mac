@@ -551,6 +551,7 @@ struct DashboardBoard: View {
 
             Spacer()
 
+            if !editing { TimelapseStatusLink() }
             if editing, !showsGallery {
                 Button {
                     withAnimation(motion) { showsGallery = true }

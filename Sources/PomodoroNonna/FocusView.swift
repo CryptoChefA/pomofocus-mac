@@ -70,6 +70,7 @@ struct FocusView: View {
                             QuietClock()
                                 .padding(.trailing, 4)
                         }
+                        TimelapseButton()
                         TogetherButton { showsStudyTogether = true }
                         Button {
                             CinematicController.shared.enter(model: model)
@@ -145,6 +146,11 @@ struct FocusView: View {
                 .padding(28)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnHeight = $0 }
+            .overlay(alignment: .bottomTrailing) {
+                TimelapsePreview()
+                    .padding(16)
+                    .animation(reduceMotion ? nil : NonnaMotion.quick, value: Timelapse.shared.isRecording)
+            }
 
             Divider().overlay(NonnaTheme.line)
 

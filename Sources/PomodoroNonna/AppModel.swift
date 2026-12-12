@@ -32,6 +32,37 @@ final class AppModel {
         StudyGroup.shared.hostTimerChanged()
         CrewLink.shared.timerChanged()
         SiteBlocker.shared.update(active: isFocusBlockActive)
+        Timelapse.shared.update(recording: phase == .focus && (status == .running || status == .overtime) && !isBreathing,
+                                live: Timelapse.shared.everOn ? timelapseLive : nil)
+    }
+
+    /// The blocks of the sitting so far, merged the way the session summary counts them.
+    private func runBlocks(since start: Date?) -> [FocusSession] {
+        guard let start else { return [] }
+        return FocusSession.mergedBlocks(data.sessions
+            .filter { $0.startedAt >= start && $0.outcome != .abandoned && $0.focusedSeconds > 0 })
+    }
+
+    /// What the timelapse's corner readout says about this block.
+    private var timelapseLive: TimelapseLive {
+        // List names go on the video only if asked for: a shared video shows what's on it.
+        let list = UserDefaults.standard.bool(forKey: Timelapse.listNamesKey) ? selectedTask?.name : nil
+        let blocks = runBlocks(since: data.runStartedAt)
+        return TimelapseLive(block: blocks.count + 1,
+                             list: list == "Uncategorized" ? nil : list,
+                             focusedSeconds: TimeInterval(blocks.reduce(0) { $0 + $1.focusedSeconds } + elapsedSeconds))
+    }
+
+    /// The numbers for the timelapse's last two seconds.
+    private func timelapseEndCard(since start: Date) -> TimelapseEndCard {
+        let blocks = runBlocks(since: start)
+        let byList = Dictionary(grouping: blocks.filter { $0.taskName != "Uncategorized" }, by: \.taskName)
+            .mapValues { $0.reduce(0) { $0 + $1.focusedSeconds } }
+        return TimelapseEndCard(focusedSeconds: blocks.reduce(0) { $0 + $1.focusedSeconds },
+                                blocks: blocks.count,
+                                topList: UserDefaults.standard.bool(forKey: Timelapse.listNamesKey)
+                                    ? byList.max { $0.value < $1.value }?.key : nil,
+                                streakDays: analytics.currentStreak)
     }
     var selectedTaskID: UUID?
     var intention = ""
@@ -1268,7 +1299,9 @@ final class AppModel {
     private func closeRun() {
         guard let started = data.runStartedAt else { return }
         data.runStartedAt = nil
+        Timelapse.shared.finishSession(card: Timelapse.shared.filmedThisSession ? timelapseEndCard(since: started) : nil)
         celebrateRun(since: started)
+        Timelapse.shared.showRevealIfPending()
     }
 
     func abandon() {
@@ -2312,7 +2345,8 @@ extension AppModel {
     var awardSessions: [Awards.Session] {
         data.sessions.map {
             Awards.Session(start: $0.startedAt, end: $0.endedAt, seconds: $0.focusedSeconds,
-                           completed: $0.outcome == .completed, withFriends: !($0.studiedWith ?? []).isEmpty, block: $0.blockID)
+                           completed: $0.outcome == .completed, withFriends: !($0.studiedWith ?? []).isEmpty, block: $0.blockID,
+                           list: $0.taskID)
         }
     }
 

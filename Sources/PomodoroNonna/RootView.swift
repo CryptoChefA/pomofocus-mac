@@ -48,7 +48,7 @@ struct RootView: View {
     private var otherSheetShowing: Bool {
         model.needsOnboarding || Updater.shared.showsSheet || model.showsWrapUp
             || model.weekSheetStart != nil || model.yearSheet != nil || model.showsMoodCheckIn
-            || Updater.shared.showsWhatsNew || !workSuggestions.isEmpty
+            || Updater.shared.showsWhatsNew || !workSuggestions.isEmpty || Timelapse.shared.revealing
     }
 
     /// What the award is for, and when it was earned.
@@ -130,6 +130,18 @@ struct RootView: View {
         .sheet(isPresented: Bindable(model).showsResetSheet) {
             ResetSheet { model.showsResetSheet = false }
                 .environment(model)
+        }
+        .sheet(isPresented: Bindable(Timelapse.shared).revealing) {
+            TimelapseReveal { Timelapse.shared.revealing = false }
+                .closesOnClickOutside { Timelapse.shared.revealing = false }
+        }
+        .onChange(of: Timelapse.shared.goTo) { _, destination in
+            guard let destination else { return }
+            if destination == .gallery { model.progressTab = 6 }
+            withAnimation(reduceMotion ? nil : NonnaMotion.page) {
+                selection = destination == .gallery ? .progress : .settings
+            }
+            Timelapse.shared.goTo = nil
         }
         .onOpenURL { url in
             // pomofocus://pause and friends, from Shortcuts or from a widget button when the

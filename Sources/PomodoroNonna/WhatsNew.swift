@@ -14,6 +14,11 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.26.3", [
+            Item(icon: "video", title: "Study timelapse", detail: "Turn it on in Settings, under Study timelapse. During focus blocks the camera keeps a frame every 5 seconds, with your focus time in the corner. Pausing pauses the camera. End the session and your video plays, with the session's numbers at the end."),
+            Item(icon: "lock", title: "Your videos stay on this Mac", detail: "Pomofocus never uploads them. They're in Progress under Timelapses, where you can watch, share or delete them. Videos older than 3 months move to the Trash, which you can change in Settings."),
+            Item(icon: "medal", title: "11 new awards", detail: "Comeback, Workweek, Full Set, Three Subjects, Morning Routine, Personal Best, Study Buddy, 100 Blocks, and 50, 250 and 2,500 Hours. Your past work counts. See them in Progress under Awards."),
+        ]),
         ("0.26.2", [
             Item(icon: "person.2", title: "Invite your crew to study", detail: "Study together and your crew are now one sheet, opened from the people button on the Focus screen. Start a session and your whole crew gets an invite to join your timer. A friend who's in a session shows Join beside their name."),
             Item(icon: "timer", title: "Your block length wins", detail: "Focus duration in Settings now sets how long blocks are, even with a focus plan. Longer blocks still count toward the plan's next level."),

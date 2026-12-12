@@ -72,6 +72,7 @@ enum MedalDesign: Hashable, Sendable {
     case flame(numeral: String, finish: MedalFinish, colors: [String])
     case seedling, sunrise, owl, mug, rings
     case wave, mountain, target, calendar, marathon, week
+    case comeback, workweek, fullSet, books, alarm, trophy, friends, hundred
 }
 
 /// Draws one medal into a square `s` points wide. Shapes are laid out on a 1 by 1 square
@@ -287,6 +288,14 @@ struct MedalPainter {
         case .calendar: feat(["E9F6FF", "B4DCFF", "6FA8F0"], scale: 0.7, dy: 0.01) { $0.calendar() }
         case .marathon: marathon(in: hexagon)
         case .week: week(in: hexagon)
+        case .comeback: moment(["EFFFF8", "C4F0DF", "7CCFB0"], scale: 0.74) { $0.comeback() }
+        case .workweek: moment(["F3F6FF", "D2DCF5", "98A9D6"], scale: 0.76) { $0.workweek() }
+        case .fullSet: moment(["FFF4EC", "FFD9C4", "F2A486"], scale: 0.74) { $0.fullSet() }
+        case .books: moment(["FFF8E8", "F3E1B8", "D2B47A"], scale: 0.76) { $0.books() }
+        case .alarm: feat(["FFF4E0", "FFD59A", "F29A4A"], scale: 0.68, dy: 0.01) { $0.alarm() }
+        case .trophy: feat(["F2ECFF", "CDBDFF", "8F72E8"], scale: 0.68, dy: 0.02) { $0.trophy() }
+        case .friends: feat(["E9FBF4", "B4EBD6", "5FC4A0"], scale: 0.72, dy: 0.04) { $0.friends() }
+        case .hundred: hundred(in: hexagon)
         }
     }
 
@@ -727,6 +736,189 @@ struct MedalPainter {
         }
         raised(check.strokedPath(StrokeStyle(lineWidth: u(0.07), lineCap: .round, lineJoin: .round)), finish)
     }
+
+    // MARK: Study habits
+
+    /// An arrow coming round, with a small sun in the middle: back again.
+    fileprivate func comeback() {
+        let finish = MedalFinish.silver
+        let c = CGPoint(x: 0.5, y: 0.52)
+        let r: CGFloat = 0.3
+        let a0: CGFloat = -.pi / 3, a1: CGFloat = 1.22 * .pi
+        let arc = unit { p in
+            for i in 0...72 {
+                let a = a0 + (a1 - a0) * CGFloat(i) / 72
+                let point = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+                if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+            }
+        }
+        let band = arc.strokedPath(StrokeStyle(lineWidth: u(0.11), lineCap: .round))
+        let end = CGPoint(x: c.x + cos(a1) * r, y: c.y + sin(a1) * r)
+        let n = CGPoint(x: cos(a1), y: sin(a1)), t = CGPoint(x: -sin(a1), y: cos(a1))
+        let head = softPolygon([CGPoint(x: end.x + t.x * 0.15, y: end.y + t.y * 0.15),
+                                CGPoint(x: end.x + n.x * 0.13, y: end.y + n.y * 0.13),
+                                CGPoint(x: end.x - n.x * 0.13, y: end.y - n.y * 0.13)], radius: 0.015)
+        let arrow = union(band, head)
+        body(arrow, finish)
+        enamel(arrow, ["7CF2C8", "2FBF9A", "13806E"], from: CGPoint(x: 0.2, y: 0.2), to: CGPoint(x: 0.8, y: 0.85))
+        rim(arrow, finish, 0.035)
+        let sun = circle(c.x, c.y, 0.1)
+        body(sun, finish)
+        enamel(sun, ["FFF3A8", "FFC83D", "FF8F2E"], from: CGPoint(x: c.x, y: c.y - 0.1), to: CGPoint(x: c.x, y: c.y + 0.1))
+        rim(sun, finish, 0.03)
+    }
+
+    /// Five days, Monday to Friday, each ticked.
+    fileprivate func workweek() {
+        let finish = MedalFinish.silver
+        let colors = [["FF8A8A", "E8434F"], ["FFB86B", "F07A2B"], ["FFE27A", "F2B705"], ["8FE388", "2F9E44"], ["7FD3FF", "1F8FD6"]]
+        let xs = (0..<5).map { 0.075 + CGFloat($0) * 0.172 }
+        let tiles = xs.map { rounded($0, 0.32, 0.15, 0.38, 0.045) }
+        body(tiles.dropFirst().reduce(tiles[0], union), finish)
+        for (tile, hexes) in zip(tiles, colors) {
+            enamel(tile, hexes, from: CGPoint(x: 0.5, y: 0.32), to: CGPoint(x: 0.5, y: 0.7))
+            rim(tile, finish, 0.03)
+        }
+        let checks = unit { p in
+            for x in xs {
+                let m = x + 0.075
+                p.move(to: CGPoint(x: m - 0.04, y: 0.51))
+                p.addLine(to: CGPoint(x: m - 0.008, y: 0.55))
+                p.addLine(to: CGPoint(x: m + 0.045, y: 0.465))
+            }
+        }
+        raised(checks.strokedPath(StrokeStyle(lineWidth: u(0.03), lineCap: .round, lineJoin: .round)), finish)
+    }
+
+    /// Four tomatoes: one full set of blocks.
+    fileprivate func fullSet() {
+        let finish = MedalFinish.silver
+        for c in [CGPoint(x: 0.29, y: 0.33), CGPoint(x: 0.71, y: 0.33), CGPoint(x: 0.29, y: 0.72), CGPoint(x: 0.71, y: 0.72)] {
+            let fruit = unit { $0.addEllipse(in: CGRect(x: c.x - 0.18, y: c.y - 0.15, width: 0.36, height: 0.31)) }
+            body(fruit, finish)
+            enamel(fruit, ["FF9A7A", "F0443A", "B3202A"], from: CGPoint(x: c.x - 0.1, y: c.y - 0.15), to: CGPoint(x: c.x + 0.1, y: c.y + 0.16))
+            rim(fruit, finish, 0.03)
+            let leaf = star(c.x, c.y - 0.13, outer: 0.085, inner: 0.03, points: 5)
+            body(leaf, finish)
+            enamel(leaf, ["B6F08A", "4CB043", "1E7A34"])
+            wire(leaf, finish, 0.01)
+        }
+    }
+
+    /// Three books in a pile, one for each list.
+    fileprivate func books() {
+        let finish = MedalFinish.silver
+        let specs: [(x: CGFloat, y: CGFloat, w: CGFloat, hexes: [String])] = [
+            (0.14, 0.27, 0.66, ["9BE38A", "2F9E54"]),
+            (0.22, 0.465, 0.6, ["FFB36B", "F0703A"]),
+            (0.12, 0.66, 0.72, ["7FB8FF", "3E6FE0"])
+        ]
+        let shapes = specs.map { rounded($0.x, $0.y, $0.w, 0.175, 0.03) }
+        body(shapes.dropFirst().reduce(shapes[0], union), finish)
+        for (shape, spec) in zip(shapes, specs) {
+            enamel(shape, spec.hexes, from: CGPoint(x: spec.x, y: spec.y), to: CGPoint(x: spec.x + spec.w, y: spec.y + 0.175))
+            let pages = intersect(shape, unit { $0.addRect(CGRect(x: spec.x + spec.w - 0.1, y: spec.y + 0.035, width: 0.1, height: 0.105)) })
+            enamel(pages, ["FFFFFF", "E9E4D8"])
+            wire(pages, finish, 0.008)
+            wire(unit { p in
+                p.move(to: CGPoint(x: spec.x + 0.075, y: spec.y)); p.addLine(to: CGPoint(x: spec.x + 0.075, y: spec.y + 0.175))
+            }, finish, 0.012)
+            rim(shape, finish, 0.03)
+        }
+    }
+
+    /// An alarm clock at seven.
+    fileprivate func alarm() {
+        let finish = MedalFinish.gold
+        let face = circle(0.5, 0.55, 0.3)
+        let bells = union(circle(0.25, 0.25, 0.11), circle(0.75, 0.25, 0.11))
+        let legs = unit { p in
+            p.move(to: CGPoint(x: 0.31, y: 0.8)); p.addLine(to: CGPoint(x: 0.22, y: 0.93))
+            p.move(to: CGPoint(x: 0.69, y: 0.8)); p.addLine(to: CGPoint(x: 0.78, y: 0.93))
+        }.strokedPath(StrokeStyle(lineWidth: u(0.055), lineCap: .round))
+        body(union(union(face, bells), legs), finish)
+        enamel(bells, ["FF8FB1", "FF4F7B", "C2125A"], from: CGPoint(x: 0.5, y: 0.14), to: CGPoint(x: 0.5, y: 0.36))
+        rim(bells, finish, 0.03)
+        raised(legs, finish)
+        enamel(face, ["FFFFFF", "FFF1D6", "FFD9A0"], from: CGPoint(x: 0.5, y: 0.25), to: CGPoint(x: 0.5, y: 0.85))
+        wire(unit { p in
+            for i in 0..<12 {
+                let a = CGFloat(i) * .pi / 6
+                p.move(to: CGPoint(x: 0.5 + cos(a) * 0.215, y: 0.55 + sin(a) * 0.215))
+                p.addLine(to: CGPoint(x: 0.5 + cos(a) * 0.255, y: 0.55 + sin(a) * 0.255))
+            }
+        }, finish, 0.014)
+        let hands = unit { p in
+            p.move(to: CGPoint(x: 0.5, y: 0.55)); p.addLine(to: CGPoint(x: 0.5, y: 0.36))
+            p.move(to: CGPoint(x: 0.5, y: 0.55)); p.addLine(to: CGPoint(x: 0.43, y: 0.67))
+        }
+        raised(hands.strokedPath(StrokeStyle(lineWidth: u(0.035), lineCap: .round)), finish)
+        raised(circle(0.5, 0.55, 0.032), finish)
+        rim(face, finish)
+    }
+
+    /// A cup with a star: your best week yet.
+    fileprivate func trophy() {
+        let finish = MedalFinish.gold
+        let cup = unit { p in
+            p.move(to: CGPoint(x: 0.25, y: 0.14)); p.addLine(to: CGPoint(x: 0.75, y: 0.14))
+            p.addCurve(to: CGPoint(x: 0.5, y: 0.6), control1: CGPoint(x: 0.75, y: 0.44), control2: CGPoint(x: 0.65, y: 0.6))
+            p.addCurve(to: CGPoint(x: 0.25, y: 0.14), control1: CGPoint(x: 0.35, y: 0.6), control2: CGPoint(x: 0.25, y: 0.44))
+            p.closeSubpath()
+        }
+        let rings = subtract(union(circle(0.23, 0.3, 0.11), circle(0.77, 0.3, 0.11)),
+                             union(circle(0.23, 0.3, 0.06), circle(0.77, 0.3, 0.06)))
+        let handles = subtract(rings, cup)
+        let stem = rounded(0.45, 0.57, 0.1, 0.16, 0.02)
+        let base = rounded(0.28, 0.72, 0.44, 0.13, 0.035)
+        body(union(union(union(cup, handles), stem), base), finish)
+        raised(handles, finish)
+        raised(stem, finish)
+        enamel(cup, ["7FF0E0", "1FB8A8", "0B6E72"], from: CGPoint(x: 0.3, y: 0.14), to: CGPoint(x: 0.6, y: 0.6))
+        rim(cup, finish)
+        enamel(base, ["8C7CFF", "4B2FB8"])
+        rim(base, finish, 0.03)
+        raised(star(0.5, 0.33, outer: 0.11, inner: 0.047, points: 5), finish)
+    }
+
+    /// Two friends side by side.
+    fileprivate func friends() {
+        let finish = MedalFinish.gold
+        func person(_ x: CGFloat, _ y: CGFloat, _ k: CGFloat) -> (head: Path, torso: Path) {
+            let head = circle(x, y, 0.115 * k)
+            let torso = intersect(unit { $0.addEllipse(in: CGRect(x: x - 0.21 * k, y: y + 0.15 * k, width: 0.42 * k, height: 0.46 * k)) },
+                                  unit { $0.addRect(CGRect(x: 0, y: 0, width: 1, height: y + 0.39 * k)) })
+            return (head, torso)
+        }
+        let back = person(0.65, 0.28, 0.92), front = person(0.37, 0.36, 1.05)
+        let frontShape = union(front.head, front.torso)
+        let backShape = union(back.head, back.torso)
+        body(union(backShape, frontShape), finish)
+        enamel(subtract(back.torso, frontShape), ["9FD8FF", "3E8EE6", "2456B8"], from: CGPoint(x: 0.65, y: 0.42), to: CGPoint(x: 0.65, y: 0.65))
+        enamel(subtract(back.head, frontShape), ["FFE0C2", "F5B98A"])
+        rim(subtract(backShape, frontShape), finish, 0.03)
+        enamel(front.torso, ["FFB3C7", "FF5A8A", "C2125A"], from: CGPoint(x: 0.37, y: 0.52), to: CGPoint(x: 0.37, y: 0.78))
+        enamel(front.head, ["FFE8D0", "F7C08F"])
+        rim(front.torso, finish, 0.035)
+        rim(front.head, finish, 0.035)
+    }
+
+    /// A hundred: the number on a ring of ten beads.
+    private func hundred(in shape: Path) {
+        let finish = MedalFinish.gold
+        body(shape, finish)
+        enamel(shape, ["FF9A7A", "F0443A", "9C1A3A"], from: CGPoint(x: 0.3, y: 0.08), to: CGPoint(x: 0.7, y: 0.92))
+        guilloche(shape)
+        let beads = unit { p in
+            for i in 0..<10 {
+                let a = CGFloat(i) * .pi / 5 - .pi / 2
+                p.addEllipse(in: CGRect(x: 0.5 + cos(a) * 0.31 - 0.026, y: 0.5 + sin(a) * 0.31 - 0.026, width: 0.052, height: 0.052))
+            }
+        }
+        raised(beads, finish)
+        raised(numerals("100", x: 0.5, y: 0.5, height: 0.17), finish)
+        rim(shape, finish, 0.055)
+    }
 }
 
 extension AwardID {
@@ -737,10 +929,17 @@ extension AwardID {
         case .nightOwl: .owl
         case .weekend: .mug
         case .together: .rings
+        case .comeback: .comeback
+        case .workweek: .workweek
+        case .fullSet: .fullSet
+        case .threeLists: .books
         case .hours10: .hours(numeral: "10", finish: .silver, field: ["7FE3F0", "3BA8F5", "2A5BCB"])
+        case .hours50: .hours(numeral: "50", finish: .silver, field: ["8EF0B8", "2FC47E", "137A5C"])
         case .hours100: .hours(numeral: "100", finish: .gold, field: ["C9A0FF", "9A4DE8", "56209F"])
+        case .hours250: .hours(numeral: "250", finish: .gold, field: ["7FE0FF", "2F8FE8", "1C3F9F"])
         case .hours500: .hours(numeral: "500", finish: .gold, field: ["FFB36B", "FF5A7A", "B8265F"])
         case .hours1000: .hours(numeral: "1000", finish: .iridescent, field: ["5A48D8", "9A5FD9", "E07CB8"])
+        case .hours2500: .hours(numeral: "2500", finish: .iridescent, field: ["1C2C7A", "3F6FD9", "7FD6E0"])
         case .streak7: .flame(numeral: "7", finish: .silver, colors: ["D7263D", "FF6A2B", "FFB02E"])
         case .streak30: .flame(numeral: "30", finish: .gold, colors: ["C81D3A", "FF5A1F", "FFB02E"])
         case .streak100: .flame(numeral: "100", finish: .gold, colors: ["B0128A", "E8243C", "FF7A1F", "FFC12E"])
@@ -751,6 +950,10 @@ extension AwardID {
         case .challenge: .calendar
         case .marathon: .marathon
         case .perfectWeek: .week
+        case .morningRoutine: .alarm
+        case .personalBest: .trophy
+        case .studyBuddy: .friends
+        case .blocks100: .hundred
         }
     }
 

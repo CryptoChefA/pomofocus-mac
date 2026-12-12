@@ -31,6 +31,7 @@ struct SettingsView: View {
                     VStack(spacing: 18) {
                         experienceSettings
                         SiteBlockSettingsCard()
+                        TimelapseSettingsCard()
                         ShortcutSettingsCard()
                         MenuBarSettingsCard()
                         widgetSettings
@@ -525,7 +526,7 @@ struct SettingsView: View {
             HStack(alignment: .top, spacing: 11) {
                 Image(systemName: "checkmark.shield.fill")
                     .foregroundStyle(NonnaTheme.sage)
-                Text("Sessions are saved in one readable JSON file in Application Support. Your tasks, notes and history never leave this Mac. The update check asks GitHub for the newest version number. In an online study group, the timer and your first name are encrypted on this Mac and passed through Pomofocus's relay, which can't read them. A crew also shares your focus time this week. Site blocking reads the front browser tab on this Mac and sends it nowhere. Calendar events are only read.")
+                Text("Sessions are saved in one readable JSON file in Application Support. Your tasks, notes and history never leave this Mac. The update check asks GitHub for the newest version number. In an online study group, the timer and your first name are encrypted on this Mac and passed through Pomofocus's relay, which can't read them. A crew also shares your focus time this week. Site blocking reads the front browser tab on this Mac and sends it nowhere. A study timelapse is recorded and saved on this Mac only. Calendar events are only read.")
                     .font(.system(size: 12, design: .default))
                     .foregroundStyle(NonnaTheme.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)

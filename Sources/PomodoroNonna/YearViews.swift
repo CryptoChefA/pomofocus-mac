@@ -61,6 +61,10 @@ final class YearNotifications: NSObject, UNUserNotificationCenterDelegate, @unch
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let year = response.notification.request.content.userInfo["year"] as? Int
+        // "Your study timelapse is ready": open it in the player.
+        if let path = response.notification.request.content.userInfo["timelapse"] as? String {
+            Task { @MainActor in Timelapse.shared.open(URL(fileURLWithPath: path)) }
+        }
         if let year {
             Task { @MainActor in
                 NSApp.activate()

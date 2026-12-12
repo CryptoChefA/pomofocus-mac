@@ -31,10 +31,11 @@ enum AwardSeries: Int, CaseIterable, Sendable {
 }
 
 enum AwardID: String, CaseIterable, Codable, Sendable {
-    case firstBlock, earlyBird, nightOwl, weekend, together
-    case hours10, hours100, hours500, hours1000
+    case firstBlock, earlyBird, nightOwl, weekend, together, comeback, workweek, fullSet, threeLists
+    case hours10, hours50, hours100, hours250, hours500, hours1000, hours2500
     case streak7, streak30, streak100, streak365
     case deepDay, longHaul, teamGoal, challenge, marathon, perfectWeek
+    case morningRoutine, personalBest, studyBuddy, blocks100
 
     var title: String {
         switch self {
@@ -43,10 +44,17 @@ enum AwardID: String, CaseIterable, Codable, Sendable {
         case .nightOwl: "Night Owl"
         case .weekend: "Weekend"
         case .together: "Together"
+        case .comeback: "Comeback"
+        case .workweek: "Workweek"
+        case .fullSet: "Full Set"
+        case .threeLists: "Three Subjects"
         case .hours10: "10 Hours"
+        case .hours50: "50 Hours"
         case .hours100: "100 Hours"
+        case .hours250: "250 Hours"
         case .hours500: "500 Hours"
         case .hours1000: "1,000 Hours"
+        case .hours2500: "2,500 Hours"
         case .streak7: "7 Days"
         case .streak30: "30 Days"
         case .streak100: "100 Days"
@@ -57,6 +65,10 @@ enum AwardID: String, CaseIterable, Codable, Sendable {
         case .challenge: "Monthly Challenge"
         case .marathon: "Marathon"
         case .perfectWeek: "Perfect Week"
+        case .morningRoutine: "Morning Routine"
+        case .personalBest: "Personal Best"
+        case .studyBuddy: "Study Buddy"
+        case .blocks100: "100 Blocks"
         }
     }
 
@@ -68,10 +80,17 @@ enum AwardID: String, CaseIterable, Codable, Sendable {
         case .nightOwl: "Start a block after 10 at night."
         case .weekend: "Focus on a Saturday and the Sunday after it."
         case .together: "Focus in a study group."
+        case .comeback: "Focus again after 3 or more days away."
+        case .workweek: "Focus on Monday to Friday of one week."
+        case .fullSet: "Finish 4 blocks in a row, with breaks of 20 minutes or less."
+        case .threeLists: "Focus on 3 different lists in one day."
         case .hours10: "Focus for 10 hours in total."
+        case .hours50: "Focus for 50 hours in total."
         case .hours100: "Focus for 100 hours in total."
+        case .hours250: "Focus for 250 hours in total."
         case .hours500: "Focus for 500 hours in total."
         case .hours1000: "Focus for 1,000 hours in total."
+        case .hours2500: "Focus for 2,500 hours in total."
         case .streak7: "Focus 7 days in a row."
         case .streak30: "Focus 30 days in a row."
         case .streak100: "Focus 100 days in a row."
@@ -82,31 +101,39 @@ enum AwardID: String, CaseIterable, Codable, Sendable {
         case .challenge: "Reach your goal for the month. It's set from your last three months."
         case .marathon: "Focus for 6 hours in one day."
         case .perfectWeek: "Focus on all seven days of a week."
+        case .morningRoutine: "Start a block before 9 in the morning on 5 days of one week."
+        case .personalBest: "Focus more in a week than in any week before it."
+        case .studyBuddy: "Focus with friends on 10 different days."
+        case .blocks100: "Finish 100 focus blocks."
         }
     }
 
     var rarity: AwardRarity {
         switch self {
-        case .firstBlock, .earlyBird, .nightOwl, .weekend, .together, .hours10, .streak7: .common
-        case .hours100, .streak30, .deepDay, .longHaul, .teamGoal, .challenge: .rare
+        case .firstBlock, .earlyBird, .nightOwl, .weekend, .together, .comeback, .workweek, .fullSet, .threeLists,
+             .hours10, .hours50, .streak7: .common
+        case .hours100, .hours250, .streak30, .deepDay, .longHaul, .teamGoal, .challenge,
+             .morningRoutine, .personalBest, .studyBuddy, .blocks100: .rare
         case .hours500, .streak100, .marathon, .perfectWeek: .epic
-        case .hours1000, .streak365: .legendary
+        case .hours1000, .hours2500, .streak365: .legendary
         }
     }
 
     var series: AwardSeries {
         switch self {
-        case .hours10, .hours100, .hours500, .hours1000: .hours
+        case .hours10, .hours50, .hours100, .hours250, .hours500, .hours1000, .hours2500: .hours
         case .streak7, .streak30, .streak100, .streak365: .streaks
-        case .firstBlock, .earlyBird, .nightOwl, .weekend, .together: .moments
-        case .deepDay, .longHaul, .teamGoal, .challenge, .marathon, .perfectWeek: .feats
+        case .firstBlock, .earlyBird, .nightOwl, .weekend, .together, .comeback, .workweek, .fullSet, .threeLists: .moments
+        case .deepDay, .longHaul, .teamGoal, .challenge, .marathon, .perfectWeek,
+             .morningRoutine, .personalBest, .studyBuddy, .blocks100: .feats
         }
     }
 
     /// Awards that can be earned again, and show how many times.
     var repeats: Bool {
         switch self {
-        case .deepDay, .teamGoal, .challenge, .marathon, .perfectWeek: true
+        case .deepDay, .teamGoal, .challenge, .marathon, .perfectWeek,
+             .comeback, .workweek, .fullSet, .morningRoutine, .personalBest: true
         default: false
         }
     }
@@ -143,6 +170,8 @@ enum Awards {
         var withFriends: Bool
         /// Parts of one split block share this.
         var block: UUID?
+        /// The list it was for, if any.
+        var list: UUID? = nil
     }
 
     static let earlyStartHour = 4
@@ -152,6 +181,16 @@ enum Awards {
     static let marathonSeconds = 6 * 3600
     static let longBlockSeconds = 90 * 60
     static let smallestChallenge = 10 * 3600
+    /// Days with no focus between two that count as coming back.
+    static let comebackGap = 3
+    /// The longest break between blocks that still keeps a set going.
+    static let setBreakSeconds = 20 * 60
+    static let setLength = 4
+    static let morningEndHour = 9
+    static let morningDays = 5
+    static let buddyDays = 10
+    /// A best week only counts once the week to beat has at least this much focus.
+    static let smallestBestWeek = 3600
 
     /// Every award the history earns. Team Goal can't be seen in the history (it depends on
     /// friends), so it's carried over from `kept`.
@@ -185,7 +224,8 @@ enum Awards {
         for session in focus {
             let before = total
             total += session.seconds
-            for (id, hours) in [(AwardID.hours10, 10), (.hours100, 100), (.hours500, 500), (.hours1000, 1000)]
+            for (id, hours) in [(AwardID.hours10, 10), (.hours50, 50), (.hours100, 100), (.hours250, 250),
+                                (.hours500, 500), (.hours1000, 1000), (.hours2500, 2500)]
             where before < hours * 3600 && total >= hours * 3600 {
                 once(id, session.end)
             }
@@ -245,6 +285,91 @@ enum Awards {
                 seconds = session.seconds
             }
             if seconds >= longBlockSeconds { once(.longHaul, session.end) }
+        }
+
+        // Coming back after days away.
+        for (previous, day) in zip(sortedDays, sortedDays.dropFirst()) {
+            if let gap = calendar.dateComponents([.day], from: previous, to: day).day, gap > comebackGap {
+                again(.comeback, firstEnd(day))
+            }
+        }
+
+        // Weeks: Monday to Friday, mornings, and beating your best week.
+        var weekDays: [Date: [Date]] = [:]
+        for day in sortedDays {
+            if let week = calendar.dateInterval(of: .weekOfYear, for: day)?.start { weekDays[week, default: []].append(day) }
+        }
+        for week in weekDays.keys.sorted() {
+            let all = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: week) }
+            let workdays = all.filter { (2...6).contains(calendar.component(.weekday, from: $0)) }
+            if workdays.count == 5, workdays.allSatisfy(daySet.contains), let friday = workdays.max() {
+                again(.workweek, firstEnd(friday))
+            }
+            let mornings = weekDays[week]!.compactMap { day -> Date? in
+                days[day]!.filter {
+                    let hour = calendar.component(.hour, from: $0.start)
+                    return hour >= earlyStartHour && hour < morningEndHour
+                }.map(\.end).min()
+            }.sorted()
+            if mornings.count >= morningDays { again(.morningRoutine, mornings[morningDays - 1]) }
+        }
+        var best = 0
+        var weekTotal = 0
+        var currentWeek: Date?
+        var beaten = false
+        for session in focus.sorted(by: { $0.start < $1.start }) {
+            guard let week = calendar.dateInterval(of: .weekOfYear, for: session.start)?.start else { continue }
+            if week != currentWeek {
+                if currentWeek != nil { best = max(best, weekTotal) }
+                currentWeek = week
+                weekTotal = 0
+                beaten = false
+            }
+            weekTotal += session.seconds
+            if !beaten, best >= smallestBestWeek, weekTotal > best {
+                beaten = true
+                again(.personalBest, session.end)
+            }
+        }
+
+        // Lists in a day, and days with friends.
+        for day in sortedDays {
+            var lists = Set<UUID>()
+            for session in days[day]!.sorted(by: { $0.end < $1.end }) {
+                guard let list = session.list, lists.insert(list).inserted, lists.count == 3 else { continue }
+                once(.threeLists, session.end)
+            }
+        }
+        let friendDays = sortedDays.compactMap { day in days[day]!.filter(\.withFriends).map(\.end).min() }.sorted()
+        if friendDays.count >= buddyDays { once(.studyBuddy, friendDays[buddyDays - 1]) }
+
+        // Whole blocks: 100 finished, and sets of 4 with short breaks.
+        var merged: [(start: Date, end: Date, completed: Bool)] = []
+        var mergedIndex: [UUID: Int] = [:]
+        for session in focus.sorted(by: { $0.start < $1.start }) {
+            if let id = session.block, let index = mergedIndex[id] {
+                merged[index].end = max(merged[index].end, session.end)
+                merged[index].completed = session.completed
+            } else {
+                if let id = session.block { mergedIndex[id] = merged.count }
+                merged.append((session.start, session.end, session.completed))
+            }
+        }
+        let finished = merged.filter(\.completed).map(\.end).sorted()
+        if finished.count >= 100 { once(.blocks100, finished[99]) }
+        var chain = 0
+        var lastEnd: Date?
+        var setDays = Set<Date>()
+        for block in merged {
+            if let lastEnd, block.start.timeIntervalSince(lastEnd) <= Double(setBreakSeconds), chain > 0 {
+                chain = block.completed ? chain + 1 : 0
+            } else {
+                chain = block.completed ? 1 : 0
+            }
+            lastEnd = block.end
+            if chain >= setLength, setDays.insert(calendar.startOfDay(for: block.start)).inserted {
+                again(.fullSet, block.end)
+            }
         }
 
         // The monthly challenge.

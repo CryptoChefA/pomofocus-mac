@@ -12,11 +12,12 @@ calendar.timeZone = TimeZone(identifier: "UTC")!
 calendar.firstWeekday = 2
 
 /// A block starting at the given day and hour, `minutes` long.
-func block(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, minutes: Int = 25, completed: Bool = true,
-           friends: Bool = false, id: UUID? = nil) -> Awards.Session {
+func block(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, minute: Int = 0, minutes: Int = 25, completed: Bool = true,
+           friends: Bool = false, id: UUID? = nil, list: UUID? = nil) -> Awards.Session {
     let start = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+        .addingTimeInterval(Double(minute * 60))
     return Awards.Session(start: start, end: start.addingTimeInterval(Double(minutes * 60)), seconds: minutes * 60,
-                          completed: completed, withFriends: friends, block: id)
+                          completed: completed, withFriends: friends, block: id, list: list)
 }
 func earned(_ sessions: [Awards.Session], kept: [AwardID: EarnedAward] = [:]) -> [AwardID: EarnedAward] {
     Awards.earned(from: sessions, kept: kept, calendar: calendar)
@@ -97,6 +98,60 @@ let light = [block(2026, 1, 5, 9, minutes: 60)]
 let lightGoal = Awards.challengeGoal(for: calendar.date(from: DateComponents(year: 2026, month: 3, day: 1))!,
                                      totals: Awards.monthTotals(light, calendar: calendar), calendar: calendar)
 check(lightGoal == Awards.smallestChallenge, "a quiet month after starting still counts, and the goal is at least 10 hours")
+
+// Study habits. 2 March 2026 is a Monday.
+check(earned([block(2026, 3, 2, 10), block(2026, 3, 6, 10)])[.comeback]?.first == block(2026, 3, 6, 10).end,
+      "three empty days, then focus, is a comeback")
+check(earned([block(2026, 3, 2, 10), block(2026, 3, 5, 10)])[.comeback] == nil, "two empty days isn't")
+check(earned([block(2026, 3, 2, 10), block(2026, 3, 6, 10), block(2026, 3, 12, 10)])[.comeback]?.count == 2, "Comeback repeats")
+let workdays = (2...6).map { block(2026, 3, $0, 10) }
+check(earned(workdays)[.workweek]?.first == workdays[4].end, "Monday to Friday is a workweek, earned on Friday")
+check(earned(Array(workdays.dropFirst()) + [block(2026, 3, 7, 10)])[.workweek] == nil, "Tuesday to Saturday isn't")
+// A set: 25 minute blocks, 5 minute breaks.
+let set = (0..<4).map { block(2026, 3, 4, 9, minute: $0 * 30, minutes: 25) }
+check(earned(set)[.fullSet]?.first == set[3].end, "4 blocks with short breaks are a full set")
+check(earned(Array(set.dropLast()))[.fullSet] == nil, "3 aren't")
+var stalled = set
+stalled[3] = block(2026, 3, 4, 11, minute: 0, minutes: 25)   // 35 minutes after the last one ended
+check(earned(stalled)[.fullSet] == nil, "a break over 20 minutes ends the set")
+var dropped = set
+dropped[1] = block(2026, 3, 4, 9, minute: 30, minutes: 25, completed: false)
+check(earned(dropped)[.fullSet] == nil, "an unfinished block ends the set")
+let longSet = (0..<8).map { block(2026, 3, 4, 9, minute: $0 * 30, minutes: 25) }
+check(earned(longSet)[.fullSet]?.count == 1, "one Full Set a day at most")
+let halves = UUID()
+let splitSet = [block(2026, 3, 4, 9, minutes: 10, id: halves), block(2026, 3, 4, 9, minute: 10, minutes: 15, id: halves)]
+    + (1..<4).map { block(2026, 3, 4, 9, minute: $0 * 30, minutes: 25) }
+check(earned(splitSet)[.fullSet] != nil, "a split block counts as one block in a set")
+let lists = [UUID(), UUID(), UUID()]
+check(earned((0..<3).map { block(2026, 3, 4, 9 + $0, list: lists[$0]) })[.threeLists] != nil, "three lists in a day")
+check(earned((0..<3).map { block(2026, 3, 4, 9 + $0, list: lists[$0 % 2]) })[.threeLists] == nil, "two lists aren't three")
+check(earned((0..<3).map { block(2026, 3, 4 + $0, 9, list: lists[$0]) })[.threeLists] == nil, "three lists on three days aren't")
+let mornings = (2...6).map { block(2026, 3, $0, 7) }
+check(earned(mornings)[.morningRoutine]?.first == mornings[4].end, "five mornings in a week")
+check(earned(Array(mornings.dropLast()) + [block(2026, 3, 6, 9)])[.morningRoutine] == nil, "9 am isn't the morning")
+check(earned(Array(mornings.dropLast()) + [block(2026, 3, 9, 7)])[.morningRoutine] == nil, "five mornings across two weeks aren't")
+let weekOne = (2...4).map { block(2026, 3, $0, 9, minutes: 60) }                // 3 hours
+let weekTwo = (9...12).map { block(2026, 3, $0, 9, minutes: 60) }               // 4 hours
+check(earned(weekOne + weekTwo)[.personalBest]?.first == weekTwo[3].end, "beating your best week, earned by the block that does it")
+check(earned(weekOne + Array(weekTwo.dropLast()))[.personalBest] == nil, "matching it isn't beating it")
+check(earned(weekTwo)[.personalBest] == nil, "your first week has nothing to beat")
+check(earned([block(2026, 3, 2, 9, minutes: 30), block(2026, 3, 9, 9, minutes: 50)])[.personalBest] == nil,
+      "a best week under an hour doesn't count")
+let buddyDays = (0..<10).map { block(2026, 3, 1 + $0, 10, friends: true) }
+check(earned(buddyDays)[.studyBuddy]?.first == buddyDays[9].end, "ten days with friends")
+check(earned(Array(buddyDays.dropLast()) + [block(2026, 3, 1, 14, friends: true)])[.studyBuddy] == nil,
+      "two blocks with friends on one day count once")
+let hundred = (0..<100).map { block(2026, 3, 1 + $0 / 4, 8 + ($0 % 4) * 3) }
+check(earned(hundred)[.blocks100]?.first == hundred[99].end, "100 finished blocks")
+check(earned(Array(hundred.dropLast()) + [block(2026, 7, 1, 9, completed: false)])[.blocks100] == nil, "unfinished ones don't count")
+let fifty = (0..<100).map { block(2026, 3, 1 + $0 / 4, 8 + ($0 % 4) * 3, minutes: 30) }
+check(earned(fifty)[.hours50]?.first == fifty[99].end && earned(fifty)[.hours100] == nil, "50 hours")
+let twoFifty = (0..<250).map { block(2026, 1, 1, 0, minute: $0 * 61, minutes: 60) }
+check(earned(twoFifty)[.hours250]?.first == twoFifty[249].end && earned(twoFifty)[.hours500] == nil, "250 hours")
+check(earned([block(2026, 1, 1, 0, minutes: 2500 * 60)])[.hours2500] != nil, "2,500 hours")
+check(AwardID.allCases.count == 30, "30 awards")
+check(Set(AwardID.allCases.map(\.title)).count == AwardID.allCases.count, "every title is different")
 
 // What's new.
 let before = earned(week)
