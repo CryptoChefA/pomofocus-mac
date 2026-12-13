@@ -13,7 +13,7 @@ struct TimelapseSettingsCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Record a timelapse")
                         .font(.system(size: 12, weight: .medium))
-                    Text("The camera keeps a frame every \(Int(Timelapse.secondsPerFrame)) seconds during focus blocks. Ending the session saves a short 1080p video.")
+                    Text("The camera keeps a frame every \(Int(Timelapse.secondsPerFrame)) seconds during focus blocks. Ending the session saves a 1080p video, about 20 seconds at most.")
                         .font(.system(size: 10))
                         .foregroundStyle(NonnaTheme.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)

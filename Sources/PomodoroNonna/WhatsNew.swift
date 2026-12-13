@@ -14,6 +14,10 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.26.4", [
+            Item(icon: "video", title: "Shorter timelapses", detail: "However long you study, the video plays in about 20 seconds, then shows the session's numbers. Videos you already have keep their length."),
+            Item(icon: "eye.slash", title: "Camera button only when it's on", detail: "The camera button shows on the Focus screen only while Study timelapse is on. If you turn it off partway through a session, it stays until the session ends so you can turn it back on. After that, turn it on in Settings."),
+        ]),
         ("0.26.3", [
             Item(icon: "video", title: "Study timelapse", detail: "Turn it on in Settings, under Study timelapse. During focus blocks the camera keeps a frame every 5 seconds, with your focus time in the corner. Pausing pauses the camera. End the session and your video plays, with the session's numbers at the end."),
             Item(icon: "lock", title: "Your videos stay on this Mac", detail: "Pomofocus never uploads them. They're in Progress under Timelapses, where you can watch, share or delete them. Videos older than 3 months move to the Trash, which you can change in Settings."),

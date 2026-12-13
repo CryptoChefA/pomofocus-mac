@@ -8,7 +8,7 @@ import UserNotifications
 
 /// Study timelapse. While a focus block counts, the camera runs at a low frame rate and
 /// size, and one frame every `secondsPerFrame` goes straight into a movie: no frames pile up
-/// on disk and nothing is encoded at the end. Pauses and breaks turn the camera off. Ending
+/// on disk. A long session is cut to 20 seconds when it ends. Pauses and breaks turn the camera off. Ending
 /// the session closes the movie in a private folder in Application Support. Nothing
 /// leaves the Mac.
 private let timelapseLog = Logger(subsystem: "org.pomodorononna.app", category: "timelapse")
@@ -18,19 +18,23 @@ private let timelapseLog = Logger(subsystem: "org.pomodorononna.app", category: 
 final class Timelapse {
     static let shared = Timelapse()
     static let enabledKey = "timelapseEnabled"
-    /// Set the first time it's turned on; from then the camera button shows on the Focus screen.
+    /// Set the first time it's turned on; from then sessions keep the details a video needs.
     static let everOnKey = "timelapseEverOn"
     /// List names on the corner readout and end card; off unless turned on.
     static let listNamesKey = "timelapseListNames"
     /// The small camera preview on the Focus screen; on unless turned off.
     nonisolated static let previewKey = "timelapsePreview"
-    /// One kept frame per this many seconds of focus; at 30 frames a second, two hours
-    /// of focus plays in 48 seconds.
+    /// One kept frame per this many seconds of focus. A 25-minute block plays in 10 seconds;
+    /// past 50 minutes, TimelapseShortener keeps it to 20.
     nonisolated static let secondsPerFrame: TimeInterval = 5
-    nonisolated static let framesPerSecond: Int32 = 30
+    nonisolated static let framesPerSecond = TimelapseShortener.framesPerSecond
 
     private(set) var enabled: Bool
     private(set) var everOn: Bool
+    /// Turned off partway through a filmed session, so the camera button stays to turn it
+    /// back on until the session ends.
+    private(set) var offMidSession = false
+    var showsButton: Bool { enabled || offMidSession }
     /// The camera is on for a focus block right now.
     private(set) var isRecording = false
     private(set) var problem: String?
@@ -99,6 +103,30 @@ final class Timelapse {
         Self.prepareFolder()
         refreshMovies()
         cleanUp()
+        shortenLeftovers()
+    }
+
+    /// Movies still to be shortened, by file name, with how many camera frames each has.
+    nonisolated private static let unshortenedKey = "timelapseUnshortened"
+
+    nonisolated fileprivate static func setUnshortened(_ url: URL, kept: Int?) {
+        var list = UserDefaults.standard.dictionary(forKey: unshortenedKey) ?? [:]
+        list[url.lastPathComponent] = kept
+        UserDefaults.standard.set(list.isEmpty ? nil : list, forKey: unshortenedKey)
+    }
+
+    /// Quitting doesn't wait for a long movie to be shortened, so that happens at the next launch.
+    private func shortenLeftovers() {
+        for (name, kept) in UserDefaults.standard.dictionary(forKey: Self.unshortenedKey) ?? [:] {
+            let url = Self.folder.appendingPathComponent(name)
+            TimelapseShortener.shorten(url, kept: kept as? Int ?? 0) { _ in
+                Task { @MainActor in
+                    Self.setUnshortened(url, kept: nil)
+                    TimelapsePoster.forget(url)
+                    Timelapse.shared.refreshMovies()
+                }
+            }
+        }
     }
 
     /// The space the videos take, for Settings and the gallery.
@@ -201,6 +229,7 @@ final class Timelapse {
         problem = nil
         guard on else {
             enabled = false
+            offMidSession = filmedThisSession
             UserDefaults.standard.set(false, forKey: Self.enabledKey)
             // Off mid-session pauses the camera; the movie stays open, so turning it back on
             // carries on in the same one, and ending the session still closes it.
@@ -223,6 +252,7 @@ final class Timelapse {
             return
         }
         enabled = true
+        offMidSession = false
         everOn = true
         UserDefaults.standard.set(true, forKey: Self.enabledKey)
         UserDefaults.standard.set(true, forKey: Self.everOnKey)
@@ -284,6 +314,7 @@ final class Timelapse {
         recordedSeconds = 0
         recordingSince = nil
         isRecording = false
+        offMidSession = false
         recorder.finish(card: card)
     }
 
@@ -375,15 +406,6 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private static let width = 1920
     /// The camera's rate while no other app uses it: the slowest a 1080p Mac camera goes.
     private static let cameraFPS = 15.0
-    /// Apple silicon encodes HEVC at a set quality; older Intel Macs may not.
-    private static let hevcAvailable: Bool = {
-        #if arch(arm64)
-        true
-        #else
-        false
-        #endif
-    }()
-
     func startCamera() {
         queue.async { [self] in
             wantsCamera = true
@@ -626,29 +648,7 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         }
         // Written in pieces, so a crash or a power cut still leaves a movie that plays.
         writer.movieFragmentInterval = CMTime(seconds: 30, preferredTimescale: 600)
-        // HEVC at a fixed quality: full 1080p at about a sixth of the size of H.264 at a
-        // fixed rate, since a desk barely changes from frame to frame. Macs without an HEVC
-        // encoder that takes a quality setting get H.264 at a modest rate.
-        let hevc = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoQualityKey: 0.55,
-                AVVideoExpectedSourceFrameRateKey: Timelapse.framesPerSecond,
-                AVVideoMaxKeyFrameIntervalKey: 150,
-            ],
-        ])
-        let input = Self.hevcAvailable && writer.canAdd(hevc) ? hevc : AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(1_000_000, 2_500_000 * width * height / (1920 * 1080)),
-                AVVideoExpectedSourceFrameRateKey: Timelapse.framesPerSecond,
-                AVVideoMaxKeyFrameIntervalKey: 150,
-            ],
-        ])
+        let input = TimelapseShortener.videoInput(for: writer, width: width, height: height)
         input.expectsMediaDataInRealTime = true
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         guard writer.canAdd(input) else {
@@ -665,7 +665,7 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         }
         // Only this user can open the movie.
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        timelapseLog.info("movie started: \(width, privacy: .public)x\(height, privacy: .public), \(input === hevc ? "HEVC" : "H.264", privacy: .public)")
+        timelapseLog.info("movie started: \(width, privacy: .public)x\(height, privacy: .public), \(input.outputSettings?[AVVideoCodecKey] as? String ?? "", privacy: .public)")
         writer.startSession(atSourceTime: .zero)
         self.writer = writer
         self.input = input
@@ -713,8 +713,17 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         nonisolated(unsafe) let finishing = writer
         writer.finishWriting {
             timelapseLog.info("movie closed: \(finishing.status.rawValue, privacy: .public), \(kept, privacy: .public) frames, \(finishing.error?.localizedDescription ?? "no error", privacy: .public)")
-            if finishing.status == .completed { saved?(url) } else { discarded?() }
-            completion?()
+            guard finishing.status == .completed else { discarded?(); completion?(); return }
+            guard kept > TimelapseShortener.longest else { saved?(url); completion?(); return }
+            Timelapse.setUnshortened(url, kept: Int(kept))
+            // A completion means the app is quitting: the next launch shortens it.
+            if let completion { saved?(url); completion(); return }
+            let began = Date()
+            TimelapseShortener.shorten(url, kept: Int(kept)) { done in
+                timelapseLog.info("movie shortened: \(done, privacy: .public), \(Date().timeIntervalSince(began), privacy: .public) s")
+                Timelapse.setUnshortened(url, kept: nil)
+                saved?(url)
+            }
         }
     }
 

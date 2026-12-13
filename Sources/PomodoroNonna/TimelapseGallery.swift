@@ -287,8 +287,9 @@ struct TimelapseStatusLink: View {
     }
 }
 
-/// On the Focus screen, beside the friends button, once timelapse has been turned on:
-/// a green camera while recording is on, a crossed-out one while it's off. Click to switch.
+/// On the Focus screen, beside the friends button, while timelapse is on: a green
+/// camera. Click to turn it off; if this session has been filmed, a crossed-out camera
+/// stays until it ends, to turn it back on.
 struct TimelapseButton: View {
     @State private var hovering = false
     /// A plain green in every theme, so on reads as on.
@@ -296,7 +297,7 @@ struct TimelapseButton: View {
 
     var body: some View {
         let timelapse = Timelapse.shared
-        if timelapse.everOn {
+        if timelapse.showsButton {
             let on = timelapse.enabled
             Button {
                 Task { await timelapse.setEnabled(!on) }
