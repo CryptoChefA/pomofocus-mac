@@ -67,7 +67,7 @@ After installing, Pomofocus updates itself.
 - Lifetime focused hours and session count for every list
 - Total focus time, distinct usage days, current streak, and longest streak
 - Fourteen-day activity chart and twelve-week consistency heatmap
-- Focus score: one number out of 100 for each day (time against your goal, finishing what you start, few pauses, breaks back on time, your longest unbroken stretch), with a 7-day comparison; click it to see why, part by part, and the one change that would lift it most
+- Focus score: one number out of 100 for each day (time against your goal, finishing what you start, few pauses, breaks back on time, your longest unbroken stretch), with a 7-day comparison; click it at any size to see how many points each part lost, biggest first, and what would raise it
 - Away guard: if a timer runs over and you leave the Mac (no keyboard or mouse for 10 minutes, sleep, lock, or the app closed), it pauses as of when you left, so a forgotten timer doesn't record hours of overtime; "I was here" counts the time anyway; old runaway timers can be trimmed from Progress
 - Clickable dashboard metrics with 7, 30 and 90-day detail views: rolling trends, outcome distributions, task allocation, time-of-day patterns and metric definitions
 - Insights with a 7, 30, 90-day or all-time range: week-over-week trend, six-month totals, daily goal hit rate, focus by hour and weekday, rating by task and start hour, completion rate, focus-to-break ratio, skipped breaks, and overtime trend

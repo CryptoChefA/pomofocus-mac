@@ -55,6 +55,14 @@ check(messy.parts.first { $0.kind == .followThrough }!.detail == "0 of 2 blocks 
 check(messy.parts.first { $0.kind == .breaks }!.detail.contains("ran long"), "long break is called out")
 check(messy.weakest != nil, "there's always something to work on")
 
+// The missing points are whole, add up to exactly what's missing, and come biggest first.
+for (name, day) in [("perfect", perfect), ("messy", messy), ("short", score([block(0, focused: 17, planned: 25, outcome: .finishedEarly, pauses: 1)], goal: 130)!)] {
+    let lost = day.losses.map(\.points)
+    check(lost.reduce(0, +) == 100 - day.total, "\(name): losses add up (\(lost) for \(day.total))")
+    check(lost == lost.sorted(by: >) && day.losses.count == 5, "\(name): biggest loss first")
+    check(day.losses.allSatisfy { $0.points >= 0 && Double($0.points) <= $0.part.maxPoints }, "\(name): no part loses more than it has")
+}
+
 // A runaway timer doesn't inflate the score: 10 hours of "focus" counts as 25 + 15 minutes.
 let runaway = score([block(0, focused: 600)], goal: 600)!
 let timePart = runaway.parts.first { $0.kind == .time }!

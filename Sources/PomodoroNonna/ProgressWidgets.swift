@@ -1333,19 +1333,30 @@ struct StatWidgetView: View {
         } else {
             let week = model.focusScoreHistory(days: 7)
             let score = week.last?.score
-            padded {
-                heading()
-                HStack(spacing: 14) {
-                    FocusScoreRing(score: score?.total, size: size == .small ? 84 : 104, lineWidth: 8)
-                    if size == .medium {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(score.map { FocusScore.label(for: $0.total) } ?? "No score yet")
-                                .font(.system(size: 16, weight: .semibold))
-                            caption(score == nil ? "Finish a block today to get one." : "Today, out of 100")
+            FocusScoreLink {
+                padded {
+                    heading()
+                    HStack(spacing: 14) {
+                        FocusScoreRing(score: score?.total, size: size == .small ? 84 : 104, lineWidth: 8)
+                        if size == .medium {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(score.map { FocusScore.label(for: $0.total) } ?? "No score yet")
+                                    .font(.system(size: 16, weight: .semibold))
+                                if let score, score.total < 100 {
+                                    HStack(spacing: 4) {
+                                        Text("See why it's not 100")
+                                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                                    }
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(NonnaTheme.terracotta)
+                                } else {
+                                    caption(score == nil ? "Finish a block today to get one." : "Today, out of 100")
+                                }
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: size == .small ? .center : .leading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: size == .small ? .center : .leading)
             }
         }
     }

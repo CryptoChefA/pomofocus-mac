@@ -27,6 +27,21 @@ struct FocusScore: Equatable, Sendable {
     /// The part with the most room to grow, for the "what to work on" line.
     var weakest: Part? { parts.min { $0.fraction < $1.fraction } }
 
+    /// Where the points short of 100 went, biggest first, in whole points that add up to
+    /// exactly what's missing. Parts that lost nothing come last with 0.
+    var losses: [(part: Part, points: Int)] {
+        let exact = parts.map { max(0, $0.maxPoints - $0.points) }
+        var whole = exact.map { Int($0) }
+        // The points left over from rounding down go to the parts that were closest to one more.
+        let spare = max(0, 100 - total - whole.reduce(0, +))
+        for index in exact.indices.sorted(by: { exact[$0] - Double(whole[$0]) > exact[$1] - Double(whole[$1]) }).prefix(spare) {
+            whole[index] += 1
+        }
+        return zip(parts, whole).map { ($0, $1) }.enumerated()
+            .sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
+            .map { (part: $0.element.0, points: $0.element.1) }
+    }
+
     /// Good, middling or low at a glance, on the same lines as the labels: Strong and up
     /// is good, Building is middling, below that is low.
     enum Tone: Equatable, Sendable { case good, middling, low }

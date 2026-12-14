@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.4", [
+            Item(icon: "gauge.with.dots.needle.67percent", title: "See why your focus score isn't 100", detail: "Click your focus score in Progress, at any size. It shows how many points each part lost, biggest first, with what happened and what would raise it."),
+        ]),
         ("0.28.3", [
             Item(icon: "square.grid.2x2", title: "Widgets keep working after an update", detail: "The desktop widgets could freeze after Pomofocus updated, because macOS kept running the old version of them. Pomofocus now restarts its widgets the first time it opens after an update."),
             Item(icon: "arrow.down.circle", title: "Smaller updates", detail: "From the next update on, Pomofocus downloads only what changed and keeps the sounds you already have. That's about 6 MB instead of 27. The update window shows how far the download is, and you can cancel it. If the connection drops, it carries on from where it stopped."),

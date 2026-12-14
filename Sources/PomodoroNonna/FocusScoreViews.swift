@@ -132,6 +132,27 @@ struct FocusScoreCard: View {
     }
 }
 
+/// Opens the breakdown from the small and medium score widgets.
+struct FocusScoreLink<Content: View>: View {
+    @Environment(AppModel.self) private var model
+    @State private var showsDetail = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Button { showsDetail = true } label: {
+            content.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("See where the points went")
+        .accessibilityHint("Shows where the points went")
+        .sheet(isPresented: $showsDetail) {
+            FocusScoreDetail(initialDay: FocusScoreCard.latestScoredDay(model)) { showsDetail = false }
+                .environment(model)
+                .closesOnClickOutside { showsDetail = false }
+        }
+    }
+}
+
 extension FocusScoreCard {
     /// Today if it has a score, otherwise the latest day that does, so the sheet never opens empty.
     @MainActor static func latestScoredDay(_ model: AppModel) -> Date {
@@ -219,16 +240,12 @@ struct FocusScoreDetail: View {
                         .foregroundStyle(NonnaTheme.secondaryInk)
                         Text(score?.label ?? "No blocks this day")
                             .font(.system(size: 24, weight: .semibold))
-                        if let weakest = score?.weakest, weakest.fraction < 0.95 {
-                            Label {
-                                Text("Biggest lift: \(weakest.title.lowercased()). \(weakest.tip)")
-                            } icon: {
-                                Image(systemName: "arrow.up.forward")
-                            }
-                            .font(.system(size: 12))
-                            .foregroundStyle(NonnaTheme.terracotta)
-                            .fixedSize(horizontal: false, vertical: true)
-                        } else if score == nil {
+                        if let score {
+                            Text(Self.summary(score))
+                                .font(.system(size: 12))
+                                .foregroundStyle(NonnaTheme.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
                             Text(isToday ? "Start a focus block to get a score." : "Nothing was started this day.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(NonnaTheme.secondaryInk)
@@ -238,8 +255,9 @@ struct FocusScoreDetail: View {
 
                 if let score {
                     VStack(spacing: 10) {
-                        ForEach(score.parts) { part in
-                            PartRow(part: part)
+                        ForEach(score.losses, id: \.part.id) { loss in
+                            // "Another block would take you to…" only helps while the day is on.
+                            PartRow(part: loss.part, lost: loss.points, showsTip: isToday || loss.part.kind != .time)
                         }
                     }
                 }
@@ -271,6 +289,15 @@ struct FocusScoreDetail: View {
         .preferredColorScheme(NonnaTheme.colorScheme)
     }
 
+    /// "28 points short of 100, 16 of them from time focused."
+    static func summary(_ score: FocusScore) -> String {
+        guard score.total < 100, let top = score.losses.first else { return "Every point, in all five parts." }
+        let short = 100 - score.total
+        let points = short == 1 ? "1 point" : "\(short) points"
+        let name = top.part.title.lowercased()
+        return top.points == short ? "\(points) short of 100, from \(name)." : "\(points) short of 100, \(top.points) of them from \(name)."
+    }
+
     private func shift(_ days: Int) {
         guard let next = Calendar.current.date(byAdding: .day, value: days, to: day),
               next <= Calendar.current.startOfDay(for: Date()) else { return }
@@ -280,6 +307,8 @@ struct FocusScoreDetail: View {
 
 private struct PartRow: View {
     let part: FocusScore.Part
+    let lost: Int
+    let showsTip: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -291,9 +320,16 @@ private struct PartRow: View {
                 Text(part.title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text("\(Int(part.points.rounded())) / \(Int(part.maxPoints))")
+                if lost > 0 {
+                    Text("−\(lost)")
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(NonnaTheme.terracotta)
+                        .accessibilityLabel("\(lost) points lost")
+                }
+                Text("\(Int(part.maxPoints) - lost) of \(Int(part.maxPoints))")
                     .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(NonnaTheme.secondaryInk)
+                    .frame(minWidth: 56, alignment: .trailing)
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
@@ -307,6 +343,11 @@ private struct PartRow: View {
             Text(part.detail)
                 .font(.system(size: 11))
                 .foregroundStyle(NonnaTheme.secondaryInk)
+            if lost > 0, showsTip {
+                Text(part.tip)
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(14)
         .background(NonnaTheme.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
