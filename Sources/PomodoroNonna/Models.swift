@@ -268,6 +268,8 @@ struct NonnaSettings: Codable, Equatable, Sendable {
     var celebrateSessions = true
     /// Ranks and packs.
     var showsRanks = true
+    /// Offers a short first block after days away.
+    var offersWarmup = true
     /// The timer's chime and the emblem's colours, as `PackItem` ids. Empty for the bell and
     /// the rank's own colours.
     var chimeID = ""
@@ -303,7 +305,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         case showCalendarEvents, hiddenCalendarIDs, overtimeAlert
         case celebrateSessions, themeID, customTheme, hasCompletedOnboarding
         case pauseWhenAway, awayMinutes, rateFocus, savedThemes, celebrationStyle, simpleTasks
-        case resetCaptions, resetAmbience, showsRanks, chimeID, emblemID
+        case resetCaptions, resetAmbience, showsRanks, offersWarmup, chimeID, emblemID
         case menuBarStyle, menuBarColor, menuBarShowsTime, menuBarIconTemplate, menuBarText, screenGlow
     }
 
@@ -337,6 +339,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         hiddenCalendarIDs = try values.decodeIfPresent([String].self, forKey: .hiddenCalendarIDs) ?? []
         celebrateSessions = try values.decodeIfPresent(Bool.self, forKey: .celebrateSessions) ?? true
         showsRanks = try values.decodeIfPresent(Bool.self, forKey: .showsRanks) ?? true
+        offersWarmup = try values.decodeIfPresent(Bool.self, forKey: .offersWarmup) ?? true
         chimeID = try values.decodeIfPresent(String.self, forKey: .chimeID) ?? ""
         emblemID = try values.decodeIfPresent(String.self, forKey: .emblemID) ?? ""
         pauseWhenAway = try values.decodeIfPresent(Bool.self, forKey: .pauseWhenAway) ?? true
@@ -363,6 +366,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         try values.encode(focusMinutes, forKey: .focusMinutes)
         try values.encode(celebrateSessions, forKey: .celebrateSessions)
         try values.encode(showsRanks, forKey: .showsRanks)
+        try values.encode(offersWarmup, forKey: .offersWarmup)
         try values.encode(chimeID, forKey: .chimeID)
         try values.encode(emblemID, forKey: .emblemID)
         try values.encode(pauseWhenAway, forKey: .pauseWhenAway)

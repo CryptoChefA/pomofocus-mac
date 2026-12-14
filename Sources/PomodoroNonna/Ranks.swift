@@ -31,6 +31,21 @@ enum RankTier: Int, CaseIterable, Comparable, Codable, Sendable {
         }
     }
 
+    /// Hours of focus a week, from the first day of a season to the last, that get you here.
+    /// Tests/RanksCheck plays the seasons out and holds these to it.
+    var weeklyHours: Int {
+        switch self {
+        case .copper: 0
+        case .bronze: 1
+        case .silver: 2
+        case .gold: 6
+        case .platinum: 12
+        case .emerald: 18
+        case .diamond: 26
+        case .champion: 34
+        }
+    }
+
     /// Points where the tier begins.
     var start: Int {
         RankTier.allCases.filter { $0 < self }.reduce(0) { $0 + $1.pointsPerDivision * Rank.divisions }

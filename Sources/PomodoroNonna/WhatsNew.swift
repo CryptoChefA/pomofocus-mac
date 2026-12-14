@@ -14,6 +14,14 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.2", [
+            Item(icon: "figure.walk", title: "A short block after time away", detail: "After 3 or more days away, the Focus screen offers a 10 minute first block. One click sets it, and the block after it is your usual length. You can turn the offer off in Settings. If you have a focus plan, it already shortens your first blocks back."),
+        ]),
+        ("0.28.1", [
+            Item(icon: "hand.draw", title: "Packs open from either side", detail: "Dragging across a pack now works when you start at its edge or anywhere beside it, from the left or the right."),
+            Item(icon: "rectangle.portrait.on.rectangle.portrait.angled", title: "See every rank", detail: "Click your emblem, then How it works. Swipe or drag through the ranks to see how many hours a week each one takes and the points where it starts."),
+            Item(icon: "building.2", title: "Two themes to find in packs", detail: "Dark Deco is Rare: black and brass, with a sunburst behind a stepped skyline. First Snow is Epic: a painted city at dusk in red and gold, with a lit tree and falling snow."),
+        ]),
         ("0.28.0", [
             Item(icon: "shield.lefthalf.filled", title: "Ranks", detail: "Every minute of focus earns points. Ten blocks place you, then you climb from Copper to Champion over a four month season. This season's focus already counts. Your emblem is at the top of the Focus screen. Click it for your points, the next rank and how your week compares with other students. You can turn ranks off in Settings."),
             Item(icon: "shippingbox", title: "Packs", detail: "Every 25 minutes of focus is a chance at a pack, and the chance goes up until you get one. Drag across the top to tear it open. Inside is a chime for the timer, colours for your emblem or a theme. Your first pack is waiting at the top of the Focus screen. Everything you've found is in Progress, under Awards."),

@@ -172,3 +172,39 @@ struct ResetNudge: View {
         }
     }
 }
+
+/// After days away: a short first block, set with one click and undone with another.
+struct WarmupOffer: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let days: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "figure.walk")
+                .foregroundStyle(NonnaTheme.terracotta)
+            Text(model.isWarmingUp ? "Your first block is \(Warmup.minutes) minutes. The next one is \(model.settings.focusMinutes)."
+                 : "You've been away \(days) days. Start with \(Warmup.minutes) minutes?")
+                .font(.system(size: 13, weight: .medium).monospacedDigit())
+            Spacer()
+            Button(model.isWarmingUp ? "Use \(model.settings.focusMinutes) minutes" : "Set \(Warmup.minutes) minutes") {
+                withAnimation(reduceMotion ? nil : NonnaMotion.quick) { model.setWarmup(!model.isWarmingUp) }
+            }
+            .buttonStyle(NonnaButtonStyle(prominent: !model.isWarmingUp))
+            if !model.isWarmingUp {
+                Button {
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { model.answerWarmup() }
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(NonnaTheme.secondaryInk)
+                .accessibilityLabel("Not now")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(NonnaTheme.terracotta.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(NonnaTheme.terracotta.opacity(0.35), lineWidth: 0.8) }
+    }
+}

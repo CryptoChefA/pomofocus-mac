@@ -67,7 +67,9 @@ struct PackItem: Identifiable, Hashable, Sendable {
         theme("juniper", "Juniper", .common, background: "081110", accent: "7FB8A4", rest: "B9A06A"),
         theme("linen", "Linen", .rare, background: "F3EEE6", accent: "9C5B3F", rest: "5F7A6B", light: true),
         theme("plum", "Plum", .rare, background: "110A14", accent: "C08AD6", rest: "7E9CC0"),
+        theme("darkdeco", "Dark Deco", .rare, background: "08090B", accent: "D8A648", rest: "3E9C8F"),
         theme("deepsea", "Deep Sea", .epic, background: "030D16", accent: "3FC7D8", rest: "E0A35E"),
+        theme("firstsnow", "First Snow", .epic, background: "1B2B26", accent: "F0C463", rest: "E8806C"),
         theme("afterglow", "Afterglow", .legendary, background: "120709", accent: "FF7A59", rest: "F2B94B"),
     ]
 

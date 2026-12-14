@@ -123,6 +123,12 @@ struct FocusView: View {
                         .transition(.banner(reduceMotion: reduceMotion))
                     }
 
+                    if let days = model.warmupOffer {
+                        WarmupOffer(days: days)
+                            .frame(maxWidth: 690)
+                            .transition(.banner(reduceMotion: reduceMotion))
+                    }
+
                     ThemeTip()
                         .frame(maxWidth: 690)
 

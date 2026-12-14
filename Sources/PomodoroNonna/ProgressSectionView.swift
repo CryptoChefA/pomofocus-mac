@@ -35,9 +35,10 @@ struct ProgressSectionView: View {
 }
 
 /// Tabs in one capsule, with a tinted highlight that slides to the one you pick.
-private struct CapsuleTabs: View {
+struct CapsuleTabs: View {
     let tabs: [(title: String, tag: Int)]
     @Binding var selection: Int
+    var label = "Progress pages"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var highlight
     @State private var hovered: Int?
@@ -76,7 +77,7 @@ private struct CapsuleTabs: View {
         .background(NonnaTheme.pane(NonnaTheme.raisedPaper, 0.75), in: Capsule())
         .overlay { Capsule().strokeBorder(NonnaTheme.line, lineWidth: 1) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Progress pages")
+        .accessibilityLabel(label)
     }
 }
 

@@ -224,6 +224,7 @@ struct RankStageFrame: View {
     var fireworks = false
     var onDone: () -> Void = {}
     @State var showsHow = false
+    @State var howPage = 0
 
     private var standing: RankStanding { shown.standing }
     private var tint: Color { standing.rank?.tier.color ?? Color(hex: "7C828B") }
@@ -252,7 +253,9 @@ struct RankStageFrame: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 12)
                 if showsHow {
-                    how
+                    CapsuleTabs(tabs: [("Ranks", 0), ("Points", 1)], selection: $howPage, label: "How ranks work")
+                        .padding(.bottom, 18)
+                    if howPage == 0 { RankGuide(standing: standing, look: shown.look).padding(.horizontal, -24) } else { how.frame(height: 346) }
                 } else {
                     heading
                     emblems(emblem)

@@ -108,6 +108,12 @@ func at(_ day: Int) -> Date { start.addingTimeInterval(TimeInterval(day * 86_400
 let beforeBreak = [session(day: 0, minutes: 35), session(day: 1, minutes: 35)]
 check(climbed.reentry(sessions: beforeBreak, now: at(3), calendar: calendar) == nil, "one day off is not a break")
 let back = climbed.reentry(sessions: beforeBreak, now: at(6), calendar: calendar)
+// The offer for people without a plan uses the same gap.
+let lastIn = Warmup.lastBlock(beforeBreak)
+check(Warmup.daysAway(since: lastIn, now: at(3), calendar: calendar) == nil, "no offer after a day off")
+check(Warmup.daysAway(since: lastIn, now: at(6), calendar: calendar) == back?.daysAway, "the offer counts the days a plan does")
+check(Warmup.daysAway(since: nil, now: at(6), calendar: calendar) == nil, "nothing to offer someone new")
+check(Warmup.lastBlock([session(day: 0, minutes: 25), session(day: 4, minutes: 3), session(day: 5, minutes: 25, outcome: .abandoned)]) == session(day: 0, minutes: 25).startedAt, "a few minutes or a block given up isn't being back")
 check(back?.daysAway == 4 && back?.warmupMinutes == 25 && back?.blocksLeft == 2, "four days away: start at 25 and climb back to 35")
 let weekBack = climbed.reentry(sessions: beforeBreak, now: at(8), calendar: calendar)
 check(weekBack?.warmupMinutes == 20, "six days away: start at 20")

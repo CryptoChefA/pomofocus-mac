@@ -281,19 +281,30 @@ struct PackStageFrame: View {
                 .padding(.horizontal, 24)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            // Anywhere on the screen, so a drag can start well outside the pack and run past it.
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { onDrag(across($0, pack: height * PackArt.ratio, screen: proxy.size.width)) }
+                    .onEnded { _ in onRelease() },
+                including: t == nil ? .all : .subviews
+            )
         }
+    }
+
+    /// How far across the pack a drag has gone, negative for leftwards. One that starts
+    /// outside the pack counts from the edge it crosses.
+    private func across(_ drag: DragGesture.Value, pack: CGFloat, screen: CGFloat) -> Double {
+        let left = (screen - pack) / 2, right = (screen + pack) / 2
+        let from = min(right, max(left, drag.startLocation.x)), now = drag.location.x
+        let gone = drag.startLocation.x <= left ? max(0, now - from) : drag.startLocation.x >= right ? min(0, now - from) : now - from
+        return Double(gone / (pack * 0.85))
     }
 
     private func sealed(_ height: CGFloat) -> some View {
         let fall = step(0.2, 0.65)
         return PackArt(tear: tear, fromRight: fromRight, glow: color, away: step(0, 0.45))
             .frame(height: height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 4)
-                    .onChanged { onDrag(Double($0.translation.width / (height * PackArt.ratio * 0.85))) }
-                    .onEnded { _ in onRelease() }
-            )
             .offset(y: height * 1.15 * fall * fall)
             .opacity(1 - step(0.55, 0.3))
             .allowsHitTesting(t == nil)

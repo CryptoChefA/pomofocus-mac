@@ -257,6 +257,11 @@ struct SettingsView: View {
                 .frame(width: 170)
             }
             ToggleRow(
+                title: "Offer a short first block",
+                subtitle: "After 3 days away, Focus offers 10 minutes to start with. A focus plan does this by itself.",
+                binding: settingsBinding(\.offersWarmup)
+            )
+            ToggleRow(
                 title: "Ranks and packs",
                 subtitle: "Focus earns points toward your rank, and chances at packs of chimes, themes and emblem colours",
                 binding: settingsBinding(\.showsRanks)

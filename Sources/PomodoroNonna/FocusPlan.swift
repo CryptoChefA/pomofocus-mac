@@ -555,3 +555,21 @@ struct FocusMetrics: Equatable, Sendable {
         return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 }
+
+/// A short first block offered after days away, for people without a focus plan. A plan
+/// already shortens the first blocks back by itself.
+enum Warmup {
+    static let minutes = 10
+
+    /// The last block that counts, from which time away is measured.
+    static func lastBlock(_ sessions: [FocusSession]) -> Date? {
+        sessions.lazy.filter { $0.outcome != .abandoned && $0.focusedSeconds >= 10 * 60 }.map(\.startedAt).max()
+    }
+
+    /// Whole days missed since then, once there are as many as a plan would ease you in after.
+    static func daysAway(since last: Date?, now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard let last else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: now)).day ?? 0
+        return days - 1 >= FocusPlan.reentryAfterDays ? days - 1 : nil
+    }
+}

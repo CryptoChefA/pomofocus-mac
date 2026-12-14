@@ -206,6 +206,8 @@ struct NonnaBackground: View {
             case ThemeChoice.blackIce.rawValue: BlackIceScene()
             case ThemeChoice.london.rawValue: LondonScene()
             case ThemeChoice.bespoke.rawValue: Pinstripe()
+            case "theme.darkdeco": DecoScene()
+            case "theme.firstsnow": SnowCityScene()
             default: EmptyView()
             }
         }

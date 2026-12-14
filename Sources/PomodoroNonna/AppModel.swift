@@ -392,7 +392,10 @@ final class AppModel {
 
     func updateSettings(_ mutate: (inout NonnaSettings) -> Void) {
         let previousAmbientSound = data.settings.ambientSound
+        let previousMinutes = data.settings.focusMinutes
         mutate(&data.settings)
+        // Picking a length yourself replaces the short block.
+        if data.settings.focusMinutes != previousMinutes || !data.settings.offersWarmup { isWarmingUp = false }
         applyTheme()
         if status == .idle { applyIdleDuration() }
         ambientPlayer.setVolume(data.settings.ambientVolume)
@@ -604,6 +607,10 @@ final class AppModel {
         pausedSeconds = 0
         isOvertime = false
         plannedSeconds = duration(for: phase)
+        if phase == .focus {
+            isWarmingUp = false
+            answerWarmup()
+        }
         remainingSeconds = plannedSeconds
         status = .running
         requestNotifications()
@@ -1460,8 +1467,39 @@ final class AppModel {
         if status == .idle, phase == .focus, awaitingNextPhase == nil, !isBreathing { applyIdleDuration() }
     }
 
-    /// Why the next focus block is shorter than the plan's level, if it is.
+    // MARK: - After days away
+
+    /// The next focus block is the short one that was offered.
+    private(set) var isWarmingUp = false
+    /// The last block before the gap whose offer has been answered, so it's made once.
+    private var answeredWarmup = UserDefaults.standard.object(forKey: "answeredWarmup") as? Date
+
+    /// Days away, while a short first block is worth offering.
+    var warmupOffer: Int? {
+        guard settings.offersWarmup, focusPlan == nil, phase == .focus, status == .idle, !isBreathing, !StudyGroup.shared.isInGroup,
+              isWarmingUp || settings.focusMinutes > Warmup.minutes else { return nil }
+        let last = Warmup.lastBlock(data.sessions)
+        guard last != answeredWarmup else { return nil }
+        return Warmup.daysAway(since: last)
+    }
+
+    /// Takes or undoes the short block. Nothing starts until Begin focus.
+    func setWarmup(_ on: Bool) {
+        guard status == .idle else { return }
+        isWarmingUp = on
+        applyIdleDuration()
+    }
+
+    /// Hides the offer until the next time away.
+    func answerWarmup() {
+        guard let last = Warmup.lastBlock(data.sessions), last != answeredWarmup else { return }
+        answeredWarmup = last
+        UserDefaults.standard.set(last, forKey: "answeredWarmup")
+    }
+
+    /// Why the next focus block is shorter than usual, if it is.
     var easedFocusReason: String? {
+        if isWarmingUp, phase == .focus, status == .idle { return "A short block to start with. The next one is your usual length." }
         guard let plan = focusPlan, phase == .focus, status == .idle else { return nil }
         if plan.easing(sessions: data.sessions) > 0 { return "Shorter after a tough block. Finish it to get your usual length back." }
         if let reentry = plan.reentry(sessions: data.sessions) {
@@ -1794,6 +1832,7 @@ final class AppModel {
 
     private func duration(for phase: TimerPhase) -> Int {
         switch phase {
+        case .focus where isWarmingUp: Warmup.minutes * 60
         case .focus: (focusPlan?.focusMinutes(setting: settings.focusMinutes, sessions: data.sessions) ?? settings.focusMinutes) * 60
         case .shortBreak:
             // With a plan, a demanding or rough block earns a longer break.

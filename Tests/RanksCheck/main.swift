@@ -90,6 +90,11 @@ check(season(5).tier <= .silver, "5 hours a week doesn't reach Gold")
 check(season(13).tier <= .platinum, "an average student doesn't finish past Platinum")
 check(season(25).tier < .champion, "25 hours a week isn't Champion")
 check(season(35).tier == .champion, "35 is")
+for tier in RankTier.allCases where tier > .copper {
+    let hours = Double(tier.weeklyHours)
+    check(season(hours).tier == tier, "\(tier.weeklyHours) hours a week ends in \(tier.title), was \(season(hours).title)")
+    if hours >= 6 { check(season(hours - 1).tier < tier, "an hour less doesn't reach \(tier.title)") }
+}
 
 // The comparison.
 check(abs(StudyComparison.shares.reduce(0, +) - 1) < 1e-9, "the survey's groups add up")
