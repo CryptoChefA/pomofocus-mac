@@ -14,6 +14,15 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.0", [
+            Item(icon: "shield.lefthalf.filled", title: "Ranks", detail: "Every minute of focus earns points. Ten blocks place you, then you climb from Copper to Champion over a four month season. This season's focus already counts. Your emblem is at the top of the Focus screen. Click it for your points, the next rank and how your week compares with other students. You can turn ranks off in Settings."),
+            Item(icon: "shippingbox", title: "Packs", detail: "Every 25 minutes of focus is a chance at a pack, and the chance goes up until you get one. Drag across the top to tear it open. Inside is a chime for the timer, colours for your emblem or a theme. Your first pack is waiting at the top of the Focus screen. Everything you've found is in Progress, under Awards."),
+            Item(icon: "chart.bar.fill", title: "What a session earned", detail: "The summary at the end of a session now shows the points you gained in blue, and about how much focus is left until your next rank."),
+            Item(icon: "capsule", title: "New tabs in Progress", detail: "Progress has a new tab bar, with a highlight that slides to the page you pick."),
+        ]),
+        ("0.27.0", [
+            Item(icon: "arrow.triangle.swap", title: "Switch task mid-block", detail: "Moved on to something else 20 minutes in? Type over what you're working on and press Return, or click Switch task to pick from your tasks. The timer keeps going. The time so far stays with the first task, the rest goes to the new one, and it still counts as one block. It's in the menu bar too."),
+        ]),
         ("0.26.4", [
             Item(icon: "video", title: "Shorter timelapses", detail: "However long you study, the video plays in about 20 seconds, then shows the session's numbers. Videos you already have keep their length."),
             Item(icon: "eye.slash", title: "Camera button only when it's on", detail: "The camera button shows on the Focus screen only while Study timelapse is on. If you turn it off partway through a session, it stays until the session ends so you can turn it back on. After that, turn it on in Settings."),

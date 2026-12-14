@@ -32,6 +32,10 @@ final class AppModel {
         StudyGroup.shared.hostTimerChanged()
         CrewLink.shared.timerChanged()
         SiteBlocker.shared.update(active: isFocusBlockActive)
+        updateTimelapse()
+    }
+
+    private func updateTimelapse() {
         Timelapse.shared.update(recording: phase == .focus && (status == .running || status == .overtime) && !isBreathing,
                                 live: Timelapse.shared.everOn ? timelapseLive : nil)
     }
@@ -56,7 +60,9 @@ final class AppModel {
     /// The numbers for the timelapse's last two seconds.
     private func timelapseEndCard(since start: Date) -> TimelapseEndCard {
         let blocks = runBlocks(since: start)
-        let byList = Dictionary(grouping: blocks.filter { $0.taskName != "Uncategorized" }, by: \.taskName)
+        // Each part counts for its own list, so this reads the parts, not the joined blocks.
+        let parts = data.sessions.filter { $0.startedAt >= start && $0.outcome != .abandoned && $0.focusedSeconds > 0 }
+        let byList = Dictionary(grouping: parts.filter { $0.taskName != "Uncategorized" }, by: \.taskName)
             .mapValues { $0.reduce(0) { $0 + $1.focusedSeconds } }
         return TimelapseEndCard(focusedSeconds: blocks.reduce(0) { $0 + $1.focusedSeconds },
                                 blocks: blocks.count,
@@ -80,6 +86,17 @@ final class AppModel {
     var awardQueue: [AwardID] = []
     /// The award on screen: a new one being celebrated, or one opened from the Awards tab.
     var shownAward: ShownAward?
+    /// The rank view on screen, and whether it's celebrating a move up.
+    var shownRank: ShownRank?
+    fileprivate var rankIsWaiting = false
+    /// The pack being opened.
+    var shownPack: Pack?
+    /// Ending the session: new medals and ranks wait for the summary to come and go.
+    @ObservationIgnored fileprivate var isEndingSession = false
+    /// Packs as they were when this sitting's first block ended, and the rolls since. Only
+    /// good for the sitting that began at `run`.
+    @ObservationIgnored fileprivate var sittingPacks: (run: Date?, before: PackState, rolls: [PackState.Roll])?
+    @ObservationIgnored fileprivate var rankCache: (sessions: [FocusSession], day: Date, standing: RankStanding, hours: Double?)?
     /// Set when the away guard paused an overtime timer; the moment counting stopped.
     var awayPausedAt: Date?
     /// The end-of-day wrap-up sheet.
@@ -345,6 +362,7 @@ final class AppModel {
             }
             // Counts past work the first time, quietly.
             evaluateAwards(reveal: false)
+            settlePacks()
             selectedTaskID = data.draft?.taskID ?? tasks.first?.id
             intention = data.draft?.intention ?? ""
             selectedTodoID = data.draft?.todoID
@@ -625,6 +643,7 @@ final class AppModel {
 
     func finish(outcome: SessionOutcome? = nil, showsReflection: Bool = true) {
         guard status != .idle, let started = sessionStartedAt else { return }
+        settleTyping()
         let endedAt = Date()
         closeCurrentActivityInterval(at: endedAt)
         refreshTrackedDurations(at: endedAt)
@@ -648,8 +667,8 @@ final class AppModel {
                 studiedWith: StudyGroup.shared.friends.isEmpty ? nil : StudyGroup.shared.friends
             )
             if elapsedSeconds > 0, !blockSegments.isEmpty {
-                // The block switched lists part-way: record each part under its own list.
-                let parts = splitParts(of: session)
+                // The block switched tasks part-way: record each part under its own.
+                let parts = TaskSwitch.parts(of: session, segments: blockSegments)
                 data.sessions.append(contentsOf: parts)
                 if resolved == .completed { completedFocusCycleCount += 1 }
                 evaluatePlanProgressUnlessRatingIsComing()
@@ -669,9 +688,12 @@ final class AppModel {
         } else {
             recordBreakSession(startedAt: started)
         }
+        let earned = phase == .focus ? (focused: elapsedSeconds, planned: plannedSeconds) : nil
         clearTimer()
         save()
         evaluateAwards()
+        evaluateRank()
+        if let earned, earned.focused > 0 { earnPacks(focused: earned.focused, planned: earned.planned, on: started) }
     }
 
     // MARK: - To-dos
@@ -872,106 +894,130 @@ final class AppModel {
             return
         }
         queuedTodoID = nil
-        splitBlockIfSwitching(toList: todo.listID ?? selectedTaskID, todo: id)
+        splitBlockIfSwitching(toList: todo.listID ?? selectedTaskID, intention: todo.title, todo: id)
         selectedTodoID = id
         if let listID = todo.listID { selectedTaskID = listID }
         intention = todo.title
-        if status == .idle { persistDraft() }
-    }
-
-    /// Cuts a finished block into one record per list it was spent on. Planned time is
-    /// shared out in proportion, so each part keeps the block's outcome.
-    private func splitParts(of session: FocusSession) -> [FocusSession] {
-        let intervals = session.activeIntervals ?? []
-        var parts: [FocusSession] = []
-        var partStart = session.startedAt
-        let pieces = blockSegments.map { ($0.taskID, $0.taskName, $0.intention, $0.todoID, $0.endsAt) }
-            + [(session.taskID, session.taskName, session.intention, session.todoID, session.endedAt)]
-        // Share planned time by each part's measured time, so the parts add up to the block.
-        var starts = session.startedAt
-        let measured = pieces.map { piece -> Int in
-            defer { starts = piece.4 }
-            return Int(Self.activeSeconds(in: intervals, from: starts, to: piece.4).rounded())
-        }
-        let total = max(1, measured.reduce(0, +))
-        var plannedLeft = session.plannedSeconds
-        let block = UUID()
-        for (taskID, taskName, intention, todoID, endsAt) in pieces {
-            let clipped = Self.clip(intervals, from: partStart, to: endsAt)
-            let focused = Int(clipped.reduce(0) { $0 + $1.duration(through: endsAt) }.rounded())
-            if focused > 0 {
-                var part = session
-                part.id = UUID()
-                part.taskID = taskID
-                part.taskName = taskName
-                part.intention = intention
-                part.todoID = todoID
-                part.startedAt = partStart
-                part.endedAt = endsAt
-                part.focusedSeconds = focused
-                part.pausedSeconds = max(0, Int(endsAt.timeIntervalSince(partStart)) - focused)
-                let share = Int((Double(session.plannedSeconds) * Double(focused) / Double(total)).rounded())
-                part.plannedSeconds = max(1, endsAt == session.endedAt ? plannedLeft : min(plannedLeft, share))
-                plannedLeft -= part.plannedSeconds
-                part.activeIntervals = clipped
-                part.blockID = block
-                // The note and pictures belong to the block once, not to every part.
-                part.note = ""
-                part.attachments = nil
-                parts.append(part)
-            }
-            partStart = endsAt
-        }
-        guard !parts.isEmpty else { return [session] }
-        parts[parts.count - 1].note = session.note
-        parts[parts.count - 1].attachments = session.attachments
-        parts[parts.count - 1].plannedSeconds += max(0, plannedLeft)
-        return parts
+        workChanged()
     }
 
     /// Picks the list the timer is counting toward. Mid-block, the time so far stays with
     /// the old list and the rest goes to the new one.
     func selectList(_ id: UUID) {
         guard id != selectedTaskID else { return }
-        splitBlockIfSwitching(toList: id, todo: selectedTodoID)
+        splitBlockIfSwitching(toList: id, intention: intention, todo: selectedTodoID)
         selectedTaskID = id
-        persistDraft()
+        workChanged()
     }
 
     /// Earlier parts of the running block, oldest first; the current part is the live state.
-    @ObservationIgnored var blockSegments: [BlockSegment] = []
+    private(set) var blockSegments: [BlockSegment] = []
 
-    /// Under a minute in, a switch just relabels the block instead of splitting it.
-    private static let minimumSplitSeconds: TimeInterval = 60
-
-    private func splitBlockIfSwitching(toList listID: UUID?, todo: UUID?) {
-        guard phase == .focus, status != .idle, let started = sessionStartedAt,
-              listID != selectedTaskID || todo != selectedTodoID else { return }
-        let now = Date()
-        let partStart = blockSegments.last?.endsAt ?? started
-        let partSeconds = Self.activeSeconds(in: activityIntervals, from: partStart, to: now)
-        guard partSeconds >= Self.minimumSplitSeconds else { return }
-        blockSegments.append(BlockSegment(
-            taskID: selectedTaskID,
-            taskName: selectedTask?.name ?? "Uncategorized",
-            intention: intention.trimmingCharacters(in: .whitespacesAndNewlines),
-            todoID: selectedTodoID,
-            endsAt: now
-        ))
+    /// What the timer is counting toward right now.
+    private var currentWork: TaskSwitch.Work {
+        typing?.from ?? TaskSwitch.Work(taskID: selectedTaskID, taskName: selectedTask?.name ?? "Uncategorized",
+                        intention: intention, todoID: selectedTodoID)
     }
 
-    /// Active (unpaused) time inside a window.
-    static func activeSeconds(in intervals: [ActivityInterval], from start: Date, to end: Date) -> TimeInterval {
-        clip(intervals, from: start, to: end).reduce(0) { $0 + $1.duration(through: end) }
+    /// A focus block is under way, so there's something to switch from.
+    var canSwitchTask: Bool { phase == .focus && status != .idle && !isBreathing }
+
+    /// The running block's earlier parts and the time on each.
+    var earlierWork: [(work: TaskSwitch.Work, seconds: Int)] {
+        guard !blockSegments.isEmpty, let sessionStartedAt else { return [] }
+        return TaskSwitch.earlier(blockSegments, startedAt: sessionStartedAt, intervals: activityIntervals)
     }
 
-    static func clip(_ intervals: [ActivityInterval], from start: Date, to end: Date) -> [ActivityInterval] {
-        intervals.compactMap { interval in
-            let a = max(interval.startedAt, start)
-            let b = min(interval.endedAt ?? end, end)
-            return b > a ? ActivityInterval(startedAt: a, endedAt: b) : nil
+    /// Time on the current task since the block began or last switched.
+    func currentWorkSeconds(at date: Date = Date()) -> Int {
+        guard let start = blockSegments.last?.endsAt ?? sessionStartedAt else { return 0 }
+        return Int(TaskSwitch.activeSeconds(in: activityIntervals, from: start, to: date))
+    }
+
+    /// Moves the running block on to something else. The timer keeps going; the time so far
+    /// stays with what it was spent on.
+    func switchTask(to text: String, listID: UUID?, todoID: UUID? = nil) {
+        guard canSwitchTask else { return }
+        if queuedTodoID == todoID { queuedTodoID = nil }
+        splitBlockIfSwitching(toList: listID, intention: text, todo: todoID)
+        selectedTaskID = listID
+        selectedTodoID = todoID
+        intention = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        workChanged()
+    }
+
+    private func splitBlockIfSwitching(toList listID: UUID?, intention text: String, todo: UUID?) {
+        defer { typing = nil }
+        typedSwitch = false
+        guard phase == .focus, status != .idle, let started = sessionStartedAt else { return }
+        let next = TaskSwitch.Work(taskID: listID, taskName: data.tasks.first { $0.id == listID }?.name ?? "Uncategorized",
+                                   intention: text, todoID: todo)
+        blockSegments = TaskSwitch.segments(blockSegments, from: currentWork, to: next, startedAt: started,
+                                            intervals: activityIntervals, now: typing?.since ?? Date())
+    }
+
+    // MARK: Typing over the running task
+
+    /// While the box is being typed in mid-block: what the block was on, and when it started
+    /// changing, so the new work counts from the first key.
+    private var typing: (from: TaskSwitch.Work, since: Date)?
+    /// The last switch came from typing, so it can be turned into a rename.
+    private(set) var typedSwitch = false
+
+    /// The text in the box on the Focus screen.
+    func typeIntention(_ text: String) {
+        guard text != intention else { return }
+        if typing == nil, canSwitchTask { typing = (currentWork, Date()) }
+        intention = text
+    }
+
+    /// Return would move the block on, not just rename it.
+    var typingSwitches: Bool {
+        guard let typing, canSwitchTask, !TaskSwitch.isRename(from: typing.from.intention, to: intention) else { return false }
+        return currentWorkSeconds(at: typing.since) >= Int(TaskSwitch.minimumSeconds)
+    }
+
+    /// Done typing: new work becomes a switch, and a small fix renames what you're on.
+    func settleTyping() {
+        guard let typing else { return }
+        let text = intention.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return cancelTyping() }
+        guard !TaskSwitch.isRename(from: typing.from.intention, to: text) else {
+            self.typing = nil
+            intention = text
+            return workChanged()
         }
+        let choices = workChoices(excluding: typing.from.intention)
+        let match = ListCompletion.existing(text, among: choices.map(\.text)).map { choices[$0] }
+        let parts = blockSegments.count
+        switchTask(to: match?.text ?? text, listID: match?.listID ?? selectedTaskID, todoID: match?.todoID)
+        typedSwitch = blockSegments.count > parts
     }
+
+    /// Puts back what was there before typing.
+    func cancelTyping() {
+        guard let typing else { return }
+        intention = typing.from.intention
+        self.typing = nil
+    }
+
+    /// Turns a typed switch into a rename: the time before it moves to the new name.
+    func renameInstead() {
+        guard typedSwitch, !blockSegments.isEmpty else { return }
+        blockSegments.removeLast()
+        typedSwitch = false
+        workChanged()
+    }
+
+    /// Mid-block, keeps the switch if the app closes, and tells the timelapse.
+    private func workChanged() {
+        guard status != .idle else { return persistDraft() }
+        persistActiveTimer()
+        updateTimelapse()
+    }
+
+    /// Raised to open Switch task on the Focus screen, from the menu or the menu bar.
+    var showsTaskSwitch = false
 
     /// A task picked while another one's block was running; it's linked when that block ends.
     var queuedTodoID: UUID?
@@ -1038,6 +1084,11 @@ final class AppModel {
     }
 
     func unlinkTodo() {
+        if canSwitchTask {
+            // Mid-block, the time so far stays with the task and the box is ready for what's next.
+            switchTask(to: "", listID: selectedTaskID)
+            return
+        }
         selectedTodoID = nil
         if status == .idle { persistDraft() }
     }
@@ -1227,6 +1278,11 @@ final class AppModel {
     /// focus block is saved as completed or finished early, a break as a break record),
     /// nothing new starts, and the sitting's breakdown is celebrated.
     func endSession() {
+        isEndingSession = true
+        defer {
+            isEndingSession = false
+            showNextAward()
+        }
         StudyGroup.shared.hostEndedSession()
         if isBreathing {
             // Nothing has been tracked in this block; keep the intention and notes as a draft.
@@ -1653,6 +1709,9 @@ final class AppModel {
 
     private func clearTimer() {
         blockSegments = []
+        showsTaskSwitch = false
+        typing = nil
+        typedSwitch = false
         ambientPlayer.stop()
         ambientPreviewToken = nil
         status = .idle
@@ -1980,7 +2039,7 @@ final class AppModel {
         case .presence: .presence
         case .overtimeReminder: .overtimeReminder
         }
-        cuePlayer.play(cue)
+        cuePlayer.play(cue, voice: chime)
     }
 
     /// The silent alert: a glow around every screen, over full-screen apps too, in the
@@ -2333,6 +2392,36 @@ struct ShownAward: Equatable {
     let celebrate: Bool
 }
 
+/// What the rank view opened with.
+struct ShownRank: Equatable {
+    var standing: RankStanding
+    var hours: Double?
+    /// The rank last shown this season.
+    var before: Rank?
+    var celebrate = false
+    /// Pack colours on your emblem.
+    var look: PackItem?
+}
+
+/// A sitting's effect on your rank and packs, for the summary.
+struct SessionGain: Equatable, Sendable {
+    struct Packs: Equatable, Sendable {
+        /// The roll that won a pack, or the last one that didn't. Nil if there wasn't enough
+        /// focus for one.
+        var roll: PackState.Roll?
+        var won: Int
+        var chance: Double
+        var secondsToRoll: Int
+        /// Everything has been found.
+        var isDone: Bool
+    }
+
+    var before: RankStanding
+    var after: RankStanding
+    var look: PackItem?
+    var packs: Packs?
+}
+
 extension AppModel {
     var awards: [AwardID: EarnedAward] {
         var result: [AwardID: EarnedAward] = [:]
@@ -2390,8 +2479,14 @@ extension AppModel {
     /// Shows the next new award once nothing else needs the screen: not during a focus
     /// block, and not while the reflection sheet is up.
     func showNextAward() {
-        guard shownAward == nil, !awardQueue.isEmpty, reflectionSession == nil,
+        guard shownAward == nil, shownRank == nil, shownPack == nil, reflectionSession == nil,
+              !isEndingSession, !CelebrationController.shared.isShowing,
               !(phase == .focus && status != .idle) else { return }
+        guard !awardQueue.isEmpty else {
+            // Medals first, then the rank.
+            if rankIsWaiting { openRank() }
+            return
+        }
         shownAward = ShownAward(id: awardQueue.removeFirst(), celebrate: true)
     }
 
@@ -2406,6 +2501,169 @@ extension AppModel {
             showNextAward()
         }
     }
+
+    // MARK: Ranks
+
+    private var rankNow: (standing: RankStanding, hours: Double?) {
+        let sessions = data.sessions
+        let day = Calendar.current.startOfDay(for: Date())
+        // The same history on the same day: comparing an unchanged array costs nothing.
+        if let cached = rankCache, cached.day == day, cached.sessions == sessions { return (cached.standing, cached.hours) }
+        let blocks = rankBlocks
+        let standing = Ranks.standing(blocks)
+        let hours = StudyComparison.weeklyHours(blocks)
+        rankCache = (sessions, day, standing, hours)
+        return (standing, hours)
+    }
+
+    private var rankBlocks: [Ranks.Block] {
+        FocusSession.mergedBlocks(data.sessions).map {
+            Ranks.Block(start: $0.startedAt, seconds: $0.focusedSeconds, planned: $0.plannedSeconds,
+                        finished: $0.outcome == .completed, abandoned: $0.outcome == .abandoned)
+        }
+    }
+
+    /// What a sitting did for your rank and your packs. Nil with ranks off.
+    func sessionGain(since start: Date) -> SessionGain? {
+        guard settings.showsRanks else { return nil }
+        let sitting = sittingPacks.flatMap { $0.run == start ? $0 : nil }
+        let now = data.packs.map { state in
+            let before = sitting?.before ?? state
+            return SessionGain.Packs(
+                roll: sitting.flatMap { $0.rolls.first(where: \.won) ?? $0.rolls.last },
+                won: max(0, state.waiting.count + state.owned.count - before.waiting.count - before.owned.count),
+                chance: state.chance, secondsToRoll: state.secondsToRoll, isDone: state.left.isEmpty)
+        }
+        return SessionGain(before: Ranks.standing(rankBlocks.filter { $0.start < start }), after: rankStanding, look: emblemLook, packs: now)
+    }
+
+    /// Where you stand this season.
+    var rankStanding: RankStanding { rankNow.standing }
+    /// Your average week, for comparing with other students.
+    var weeklyFocusHours: Double? { rankNow.hours }
+
+    /// After a block: a placement or a move up waits its turn to be shown.
+    func evaluateRank() {
+        guard settings.showsRanks else { return }
+        let now = rankStanding
+        guard let points = now.points, let rank = now.rank else { return }
+        let seen = data.rankSeen.flatMap { $0.season == now.season.start ? $0 : nil }
+        if let seen, rank <= Rank(points: seen.points) {
+            if seen.points != points { markRankSeen(now) }
+            return
+        }
+        rankIsWaiting = true
+        showNextAward()
+    }
+
+    /// Opens the rank view. The first look at a new rank gets the celebration.
+    func openRank() {
+        let now = rankStanding
+        let seen = data.rankSeen.flatMap { $0.season == now.season.start ? $0 : nil }
+        let before = seen.map { Rank(points: $0.points) }
+        let isNew = now.rank.map { rank in before.map { rank > $0 } ?? true } ?? false
+        shownRank = ShownRank(standing: now, hours: weeklyFocusHours, before: before, celebrate: isNew, look: emblemLook)
+        rankIsWaiting = false
+        markRankSeen(now)
+    }
+
+    func closeRank() {
+        shownRank = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            showNextAward()
+        }
+    }
+
+    private func markRankSeen(_ standing: RankStanding) {
+        guard let points = standing.points else { return }
+        data.rankSeen = RankSeen(season: standing.season.start, points: points)
+        save()
+    }
+
+    // MARK: Packs
+
+    /// The pack colours on your emblem, and the chime on the timer, once you own them.
+    var emblemLook: PackItem? { owned(settings.emblemID).flatMap { $0.kind == .emblem ? $0 : nil } }
+    private var chime: String { owned(settings.chimeID).flatMap { $0.kind == .chime ? $0.id : nil } ?? "" }
+    private func owned(_ id: String) -> PackItem? {
+        guard !id.isEmpty, data.packs?.owned.contains(id) == true else { return nil }
+        return PackItem.named(id)
+    }
+
+    /// Adds a block's focus to the next pack.
+    private func earnPacks(focused: Int, planned: Int, on start: Date) {
+        guard settings.showsRanks else { return }
+        let before = data.packs ?? PackState()
+        settlePacks(starting: before)
+        guard var state = data.packs else { return }
+        let rolls = state.add(focused: focused, planned: planned, on: start)
+        let sitting = sittingPacks.flatMap { $0.run == data.runStartedAt ? $0 : nil }
+        sittingPacks = (data.runStartedAt, sitting?.before ?? before, (sitting?.rolls ?? []) + rolls)
+        data.packs = state
+        save()
+    }
+
+    /// Packs that don't depend on luck: the first one, once there's 25 minutes of focus to
+    /// show for it, then one for placement, each new tier and each monthly challenge.
+    private func settlePacks(starting fresh: PackState = PackState()) {
+        guard settings.showsRanks else { return }
+        var state: PackState
+        if let saved = data.packs { state = saved } else {
+            guard data.sessions.reduce(0, { $0 + $1.focusedSeconds }) >= PackState.secondsPerRoll else { return }
+            state = fresh
+            state.give(.welcome)
+        }
+        let standing = rankStanding
+        if let rank = standing.rank { state.reached(tier: rank.tier.rawValue, season: standing.season.start) }
+        if let challenge = monthlyChallenge, challenge.done >= challenge.goal,
+           let month = Calendar.current.dateInterval(of: .month, for: Date())?.start { state.metChallenge(month: month) }
+        guard state != data.packs else { return }
+        data.packs = state
+        save()
+    }
+
+    func openNextPack() { shownPack = data.packs?.waiting.first }
+
+    func closePack() {
+        shownPack = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            showNextAward()
+        }
+    }
+
+    /// The seal has torn: what's inside is yours.
+    func tearOpen(_ pack: Pack) {
+        guard var state = data.packs, state.open(pack.id) != nil else { return }
+        data.packs = state
+        save()
+        if settings.playSounds { cuePlayer.playTear() }
+    }
+
+    func isUsing(_ item: PackItem) -> Bool {
+        switch item.kind {
+        case .chime: settings.chimeID == item.id
+        case .emblem: settings.emblemID == item.id
+        case .theme: settings.themeID == item.id
+        }
+    }
+
+    /// Puts something you own to use, or goes back to the usual if it's already in use.
+    func toggle(_ item: PackItem) {
+        guard data.packs?.owns(item) == true else { return }
+        let off = isUsing(item)
+        updateSettings { settings in
+            switch item.kind {
+            case .chime: settings.chimeID = off ? "" : item.id
+            case .emblem: settings.emblemID = off ? "" : item.id
+            case .theme: settings.themeID = off ? ThemeChoice.obsidian.rawValue : item.id
+            }
+        }
+    }
+
+    /// Plays the end-of-block chime.
+    func hearChime(_ id: String) { cuePlayer.play(.complete, voice: id) }
 
     private func store(_ awards: [AwardID: EarnedAward]) {
         data.awards = Dictionary(uniqueKeysWithValues: awards.map { ($0.key.rawValue, $0.value) })

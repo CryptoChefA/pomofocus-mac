@@ -30,6 +30,8 @@ struct CelebrationSummary: Sendable {
     let streakDays: Int
     /// Which show plays.
     var style: CelebrationStyle = .confetti
+    /// What it did for your rank and packs.
+    var gain: SessionGain?
 
     var focusedSeconds: Int { blocks.reduce(0) { $0 + $1.focusedSeconds } }
     var completedCount: Int { blocks.filter(\.completed).count }
@@ -40,14 +42,15 @@ extension AppModel {
     /// Gathers every block and break since the sitting began and puts on the show.
     func celebrateRun(since start: Date) {
         guard settings.celebrateSessions else { return }
-        let focus = FocusSession.mergedBlocks(data.sessions
-            .filter { $0.startedAt >= start && $0.outcome != .abandoned && $0.focusedSeconds > 0 })
+        let parts = data.sessions.filter { $0.startedAt >= start && $0.outcome != .abandoned && $0.focusedSeconds > 0 }
+        let focus = FocusSession.mergedBlocks(parts)
         guard focus.reduce(0, { $0 + $1.focusedSeconds }) >= 60 else { return }
         let rests = (data.breaks ?? []).filter { $0.startedAt >= start }
         let colors = Dictionary(uniqueKeysWithValues: data.tasks.map { ($0.id, $0.colorHex) })
 
         var intentions: [String] = []
-        for session in focus {
+        // Every part, so a block that switched tasks names each of them.
+        for session in parts.sorted(by: { $0.startedAt < $1.startedAt }) {
             let text = session.intention.isEmpty ? session.taskName : session.intention
             if !text.isEmpty, !intentions.contains(text) { intentions.append(text) }
         }
@@ -84,7 +87,9 @@ extension AppModel {
             .filter { $0.isDone && ($0.completedAt ?? .distantPast) >= start }
             .sorted { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }
             .map(\.title)
+        summary.gain = sessionGain(since: start)
         CelebrationController.shared.show(summary)
+        CelebrationController.shared.afterward = { [weak self] in self?.showNextAward() }
     }
 
     /// Focus since the start of the day the sitting began, so a sitting that runs to
@@ -111,6 +116,8 @@ final class CelebrationController {
     private var keyMonitor: Any?
     /// Runs once, after the celebration goes away (used to ask for the session rating).
     var onDismiss: (() -> Void)?
+    /// Runs after that: medals and ranks that were waiting.
+    var afterward: (() -> Void)?
 
     var isShowing: Bool { panel != nil }
 
@@ -173,6 +180,13 @@ final class CelebrationController {
             try? await Task.sleep(for: .milliseconds(animated ? 650 : 0))
             Timelapse.shared.showRevealIfPending()
         }
+        if let afterward {
+            self.afterward = nil
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(animated ? 750 : 0))
+                afterward()
+            }
+        }
         if let onDismiss {
             self.onDismiss = nil
             Task { @MainActor in
@@ -208,6 +222,7 @@ private struct CelebrationView: View {
     @State private var shown = false
     @State private var countStart = Date.distantFuture
     @State private var countdown = false
+    @State private var cardHeight: CGFloat = 0
 
     private var accent: Color { NonnaTheme.terracotta }
 
@@ -248,6 +263,13 @@ private struct CelebrationView: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            scene(fit: cardHeight > 0 ? min(1, max(0.5, (proxy.size.height - 48) / cardHeight)) : 1)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+
+    private func scene(fit: CGFloat) -> some View {
         ZStack {
             Color.black
                 .opacity(shown ? 0.58 : 0)
@@ -272,6 +294,9 @@ private struct CelebrationView: View {
             }
 
             card
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                // Smaller on a short screen, so all of it stays in view.
+                .scaleEffect(fit)
                 .opacity(shown ? 1 : 0)
                 .scaleEffect(shown || reduceMotion ? 1 : 0.94)
                 .offset(y: shown || reduceMotion ? 0 : 18)
@@ -327,6 +352,8 @@ private struct CelebrationView: View {
             clock
 
             pomodoroStrip
+
+            if let gain = summary.gain { SessionGainView(gain: gain) }
 
             Rectangle()
                 .fill(LinearGradient(colors: [.clear, NonnaTheme.strongLine, .clear], startPoint: .leading, endPoint: .trailing))

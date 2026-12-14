@@ -230,8 +230,10 @@ final class CrewLink {
             if model.status == .running { ends = now.addingTimeInterval(TimeInterval(model.remainingSeconds)) }
         }
         let session = StudyGroup.shared.sessionCode
-        if model.isBreathing { return CrewStatus(kind: .idle, endsAt: nil, weekSeconds: week, weekStart: start, groupCode: session) }
-        return CrewStatus(kind: kind, endsAt: ends, weekSeconds: week, weekStart: start, groupCode: session)
+        let rank = model.settings.showsRanks ? model.rankStanding.rank?.index : nil
+        let look = rank == nil ? nil : model.emblemLook?.id
+        if model.isBreathing { return CrewStatus(kind: .idle, endsAt: nil, weekSeconds: week, weekStart: start, groupCode: session, rank: rank, look: look) }
+        return CrewStatus(kind: kind, endsAt: ends, weekSeconds: week, weekStart: start, groupCode: session, rank: rank, look: look)
     }
 
     /// You, as your friends see you, for the list.

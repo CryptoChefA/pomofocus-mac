@@ -453,8 +453,34 @@ struct DayTimelineView: View {
             // counters, so reading them does not subscribe the grid to every tick.
             let elapsed = Int(intervals.reduce(0.0) { $0 + $1.duration(through: now) })
             let remaining = max(0, model.plannedSeconds - elapsed)
+            // Earlier parts of a block that switched tasks keep their own name and colour.
+            let segments = model.phase == .focus ? model.blockSegments : []
             for (index, interval) in intervals.enumerated() {
-                guard calendar.isDate(interval.startedAt, inSameDayAs: selectedDay) else { continue }
+                var start = interval.startedAt
+                for (part, segment) in segments.enumerated() where segment.endsAt > start {
+                    let end = min(segment.endsAt, interval.endedAt ?? segment.endsAt)
+                    if calendar.isDate(start, inSameDayAs: selectedDay), end > start {
+                        let list = model.data.tasks.first { $0.id == segment.taskID }
+                        result.append(
+                            TimelineEntry(
+                                id: "active-timer-\(index)-part-\(part)",
+                                title: TaskSwitch.Work(segment).title,
+                                subtitle: segment.taskName,
+                                startedAt: start,
+                                endedAt: end,
+                                color: NonnaTheme.taskColor(for: list?.colorHex ?? "BDA56F"),
+                                overtimeSeconds: 0,
+                                totalSeconds: max(1, Int(end.timeIntervalSince(start))),
+                                projectionProgress: nil,
+                                isBreak: false,
+                                isActive: false
+                            )
+                        )
+                    }
+                    start = end
+                }
+                if let end = interval.endedAt, start >= end { continue }
+                guard calendar.isDate(start, inSameDayAs: selectedDay) else { continue }
                 let isOpen = interval.endedAt == nil
                 let actualEnd = interval.endedAt ?? now
                 let isPausedMarker = model.status == .paused && index == intervals.indices.last
@@ -463,8 +489,8 @@ struct DayTimelineView: View {
 
                 if isOpen && !model.isOvertime {
                     displayEnd = now.addingTimeInterval(TimeInterval(remaining))
-                    let worked = max(0, now.timeIntervalSince(interval.startedAt))
-                    let projected = max(1, displayEnd.timeIntervalSince(interval.startedAt))
+                    let worked = max(0, now.timeIntervalSince(start))
+                    let projected = max(1, displayEnd.timeIntervalSince(start))
                     projectionProgress = min(1, worked / projected)
                 } else {
                     displayEnd = actualEnd
@@ -476,11 +502,11 @@ struct DayTimelineView: View {
                         id: "active-timer-\(index)",
                         title: model.phase == .focus ? (model.intention.isEmpty ? "Focus" : model.intention) : (model.phase == .longBreak ? "Long break" : "Break"),
                         subtitle: isPausedMarker ? "Paused" : (isOpen ? "Live" : (model.phase == .focus ? "Focus" : "Rest")),
-                        startedAt: interval.startedAt,
+                        startedAt: start,
                         endedAt: displayEnd,
                         color: NonnaTheme.accent(for: model.phase),
                         overtimeSeconds: isOpen ? max(0, elapsed - model.plannedSeconds) : 0,
-                        totalSeconds: max(1, Int(actualEnd.timeIntervalSince(interval.startedAt))),
+                        totalSeconds: max(1, Int(actualEnd.timeIntervalSince(start))),
                         projectionProgress: projectionProgress,
                         isBreak: model.phase != .focus,
                         isActive: isOpen || isPausedMarker

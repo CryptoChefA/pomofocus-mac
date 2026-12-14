@@ -257,6 +257,11 @@ struct SettingsView: View {
                 .frame(width: 170)
             }
             ToggleRow(
+                title: "Ranks and packs",
+                subtitle: "Focus earns points toward your rank, and chances at packs of chimes, themes and emblem colours",
+                binding: settingsBinding(\.showsRanks)
+            )
+            ToggleRow(
                 title: "Celebrate sessions",
                 subtitle: "A short animation and a summary when you end a session",
                 binding: settingsBinding(\.celebrateSessions)
@@ -299,6 +304,7 @@ struct SettingsView: View {
                 subtitle: "Sounds when a block starts, pauses or ends",
                 binding: settingsBinding(\.playSounds)
             )
+            if model.settings.playSounds { ChimePicker() }
             ToggleRow(
                 title: "Reset captions",
                 subtitle: "Show what the voice says",

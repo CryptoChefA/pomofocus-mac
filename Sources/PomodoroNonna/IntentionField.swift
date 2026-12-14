@@ -45,15 +45,18 @@ struct IntentionField: View {
     /// Finishes what you type from your open tasks, then your lists, then what you've focused
     /// on before. Tab takes it: a task gets linked, a list or an earlier focus picks its list.
     private var completingField: some View {
-        @Bindable var model = model
-        return CompletingField(
-            text: $model.intention,
+        CompletingField(
+            text: Binding(get: { model.intention }, set: { model.typeIntention($0) }),
             placeholder: "What are you working on?",
             font: .systemFont(ofSize: 15, weight: .medium),
             suggest: { typed in ListCompletion.firstSuggestion(for: typed, among: candidates.map(\.text)) },
             onSubmit: commit,
+            onEscape: { model.cancelTyping() },
             onAccept: accept,
-            onFocusChange: { editing = $0 },
+            onFocusChange: {
+                editing = $0
+                if !$0 { model.settleTyping() }
+            },
             textColor: justCommitted ? accent : NonnaTheme.ink,
             isEnabled: model.phase == .focus,
             resignsOnSubmit: true,
@@ -120,6 +123,7 @@ struct IntentionField: View {
         let hasText = !model.intention.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if hasText {
             model.intention = model.intention.trimmingCharacters(in: .whitespacesAndNewlines)
+            model.settleTyping()
             if !reduceMotion { commits += 1 }
             justCommitted = true
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -197,14 +201,14 @@ struct IntentionField: View {
     @ViewBuilder
     private var hint: some View {
         if isFocused, !model.intention.isEmpty {
-            Text("↩ Save")
+            Text(model.typingSwitches ? "↩ Switch" : "↩ Save")
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .foregroundStyle(accent)
                 .padding(.horizontal, 7)
                 .frame(height: 20)
                 .background(accent.opacity(0.12), in: Capsule())
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                .help("Press Return to save")
+                .help(model.typingSwitches ? "Press Return to switch to this. The time so far stays with the last task." : "Press Return to save")
         }
     }
 }

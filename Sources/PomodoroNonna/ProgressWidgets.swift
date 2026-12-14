@@ -40,7 +40,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
     case weekRecap, yearRecap
     case trends, rhythm, quality, breaks
     case averages, records
-    case countdowns
+    case countdowns, rank
 
     var id: String { rawValue }
 
@@ -71,6 +71,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .averages: "Averages"
         case .records: "Records"
         case .countdowns: "Countdowns"
+        case .rank: "Rank"
         }
     }
 
@@ -101,6 +102,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .averages: "Your typical day and block"
         case .records: "Your personal bests"
         case .countdowns: "Days left to your dates"
+        case .rank: "Your rank this season"
         }
     }
 
@@ -132,6 +134,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .averages: "Your typical focus day, block, rating and break. The large size puts the last 30 days next to all time, so you can see which way you're going."
         case .records: "Your best day, best week, longest block and most blocks in a day. Something to beat."
         case .countdowns: "Exams, deadlines and trips, soonest first, with when each is due. Click one to change or remove it."
+        case .rank: "Your rank this season and the points to the next one. Click it for the full view."
         }
     }
 
@@ -162,6 +165,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .averages: "divide"
         case .records: "trophy.fill"
         case .countdowns: "calendar.badge.clock"
+        case .rank: "shield.lefthalf.filled"
         }
     }
 
@@ -181,6 +185,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .averages: [.medium, .large]
         case .records: [.medium]
         case .countdowns: [.small, .medium, .large]
+        case .rank: [.small, .medium]
         }
     }
 
@@ -221,7 +226,7 @@ struct StatDashboard: Codable, Identifiable, Equatable {
     static var defaults: [StatDashboard] {
         [
             StatDashboard(name: "Overview", widgets: [
-                .init(kind: .countdowns, size: .medium),
+                .init(kind: .rank, size: .medium), .init(kind: .countdowns, size: .medium),
                 .init(kind: .thisWeek, size: .medium), .init(kind: .plan, size: .medium),
                 .init(kind: .today, size: .small), .init(kind: .streak, size: .small),
                 .init(kind: .mood, size: .medium),
@@ -248,7 +253,7 @@ struct StatDashboard: Codable, Identifiable, Equatable {
     /// charts from recent days out to the whole year.
     static var everything: StatDashboard {
         StatDashboard(name: "Everything", widgets: [
-            .init(kind: .countdowns, size: .medium),
+            .init(kind: .rank, size: .medium), .init(kind: .countdowns, size: .medium),
             .init(kind: .today, size: .small), .init(kind: .thisWeek, size: .medium), .init(kind: .focusScore, size: .small),
             .init(kind: .focusTotal, size: .small), .init(kind: .completed, size: .small),
             .init(kind: .daysUsed, size: .small), .init(kind: .streak, size: .small),
@@ -303,6 +308,11 @@ final class DashboardStore {
            !list.contains(where: { $0.widgets.contains { $0.kind == .countdowns } }) {
             list[0].widgets.insert(PlacedWidget(kind: .countdowns, size: .medium), at: 0)
         }
+        // Ranks arrived in 0.28, the same way.
+        if saved != nil, !added.contains("rank"), !list.isEmpty,
+           !list.contains(where: { $0.widgets.contains { $0.kind == .rank } }) {
+            list[0].widgets.insert(PlacedWidget(kind: .rank, size: .medium), at: 0)
+        }
         dashboards = list
         let stored = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init)
         selectedID = list.contains { $0.id == stored } ? stored! : list[0].id
@@ -311,6 +321,7 @@ final class DashboardStore {
         // Marked after the save, so a dashboard is never marked added without being kept.
         added.insert("everything")
         added.insert("countdowns")
+        added.insert("rank")
         UserDefaults.standard.set(Array(added), forKey: Self.addedKey)
     }
 
@@ -1159,6 +1170,7 @@ struct StatWidgetView: View {
             case .averages: averages
             case .records: records
             case .countdowns: CountdownCard(size: size)
+            case .rank: RankCard(isWide: size != .small)
             }
         }
     }

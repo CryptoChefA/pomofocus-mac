@@ -283,6 +283,12 @@ struct CrewSection: View {
                     .buttonStyle(NonnaButtonStyle(compact: true))
                     .help("Join \(member.name)'s session. Your timer follows theirs.")
             }
+            if let rank = member.status.rank.map(Rank.init(index:)) {
+                RankEmblem(rank: rank, look: member.status.look.flatMap(PackItem.emblem))
+                    .equatable()
+                    .frame(width: 28, height: 28)
+                    .help(rank.title)
+            }
             Text(CrewRoster.weekSeconds(member.status, weekStart: week).focusDurationString)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .foregroundStyle(NonnaTheme.ink)

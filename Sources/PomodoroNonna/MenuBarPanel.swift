@@ -277,6 +277,7 @@ struct MenuBarTimerView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            if model.canSwitchTask { TaskSwitchMenu() }
         }
         .frame(maxWidth: .infinity)
     }

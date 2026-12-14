@@ -59,6 +59,14 @@ struct CustomThemeSpec: Codable, Equatable, Sendable {
     }
 }
 
+extension PackItem {
+    /// The theme inside, for the items that are one.
+    var theme: CustomThemeSpec? {
+        guard kind == .theme, hexes.count == 3 else { return nil }
+        return CustomThemeSpec(isDark: !isLight, background: hexes[0], accent: hexes[1], rest: hexes[2])
+    }
+}
+
 /// A theme that came from a code: someone's custom theme, or a rare one from the developer.
 struct SharedTheme: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
@@ -153,6 +161,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable, Sendable {
         if id.hasPrefix(SharedTheme.prefix), let theme = saved.first(where: { $0.themeID == id }) {
             return theme.spec.palette
         }
+        if let spec = PackItem.named(id)?.theme { return spec.palette }
         return switch ThemeChoice(rawValue: id) ?? .obsidian {
         case .system: systemIsDark ? .obsidian : .ivory
         case .custom: custom.palette

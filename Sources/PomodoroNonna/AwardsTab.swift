@@ -10,6 +10,15 @@ struct AwardsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 SectionHeading(title: "Awards", subtitle: "\(earned.count) of \(AwardID.allCases.count) earned")
+                if model.settings.showsRanks {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            RankRow().frame(minWidth: 370, idealWidth: 400)
+                            PackRow().frame(minWidth: 330, idealWidth: 398)
+                        }
+                        VStack(alignment: .leading, spacing: 14) { RankRow(); PackRow() }
+                    }
+                }
                 ChallengeCard(challenge: model.monthlyChallenge, earned: earned[.challenge]) { model.openAward(.challenge) }
                 ForEach(AwardSeries.allCases, id: \.self) { series in
                     VStack(alignment: .leading, spacing: 14) {
@@ -24,6 +33,7 @@ struct AwardsTab: View {
                         }
                     }
                 }
+                if model.settings.showsRanks { PackSection() }
             }
             .padding(.horizontal, 44)
             .padding(.vertical, 26)

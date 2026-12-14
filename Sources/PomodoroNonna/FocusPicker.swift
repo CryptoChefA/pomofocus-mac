@@ -69,14 +69,18 @@ struct FocusPicker: View {
 
             HStack(spacing: 8) {
                 listMenu
-                if model.selectedTodo == nil, matches.isEmpty {
+                if model.canSwitchTask {
+                    TaskSwitchButton()
+                } else if model.selectedTodo == nil, matches.isEmpty {
                     ForEach(suggestions) { todo in
                         suggestionChip(todo)
                     }
                     allTasksMenu
                 }
             }
+            EarlierWorkLine()
         }
+        .animation(reduceMotion ? nil : NonnaMotion.selection, value: model.blockSegments)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: matches.map(\.id))
         .animation(reduceMotion ? nil : NonnaMotion.selection, value: model.selectedTodoID)
     }

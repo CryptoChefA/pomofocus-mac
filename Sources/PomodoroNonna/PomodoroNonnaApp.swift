@@ -53,6 +53,9 @@ struct PomodoroNonnaApp: App {
                 Button("End Session") { model.endSession() }
                     .disabled(!model.canEndSession)
                     .keyboardShortcut(".", modifiers: [.command])
+                Button("Switch Task…") { model.openTaskSwitch() }
+                    .disabled(!model.canSwitchTask)
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
                 Button("Start Break") { model.startBreak() }
                     .disabled(model.phase != .focus && model.status != .idle)
                     .keyboardShortcut("b", modifiers: [.command, .shift])

@@ -22,6 +22,11 @@ struct CrewStatus: Codable, Equatable, Sendable {
     /// The code of the online study session this friend is in, so the crew can join it.
     /// Older versions leave it out.
     var groupCode: String? = nil
+    /// Their rank this season, as a step on the ladder. Left out before placement, with
+    /// ranks turned off, and by older versions.
+    var rank: Int? = nil
+    /// The pack colours on their emblem, if they use any.
+    var look: String? = nil
 }
 
 struct CrewMessage: Codable, Equatable, Sendable {

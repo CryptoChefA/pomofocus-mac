@@ -51,6 +51,14 @@ struct ThemePicker: View {
                         }
                     }
                 }
+                // Themes out of packs.
+                ForEach(PackItem.all.filter { $0.kind == .theme && model.data.packs?.owns($0) == true }) { item in
+                    PackThemeSwatch(item: item, isSelected: model.settings.themeID == item.id) {
+                        ThemeCrossfade.perform(reduceMotion: reduceMotion) {
+                            model.updateSettings { $0.themeID = item.id }
+                        }
+                    }
+                }
                 // Themes added from codes, rare ones first.
                 ForEach(model.settings.savedThemes.sorted { $0.isRare && !$1.isRare }) { theme in
                     SavedThemeSwatch(theme: theme, isSelected: model.settings.themeID == theme.themeID) {
@@ -98,6 +106,40 @@ extension ThemePicker {
         let result = model.addTheme(fromCode: code)
         codeMessage = (result.ok, result.message)
         if result.ok { code = "" }
+    }
+}
+
+/// A theme that came out of a pack.
+private struct PackThemeSwatch: View {
+    let item: PackItem
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 9) {
+                ThemeMiniPreview(theme: ResolvedTheme((item.theme ?? CustomThemeSpec()).palette))
+                    .frame(height: 92)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isSelected ? NonnaTheme.terracotta : NonnaTheme.line, lineWidth: isSelected ? 2 : 0.8)
+                    }
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text("From a pack")
+                            .font(.system(size: 10))
+                            .foregroundStyle(NonnaTheme.secondaryInk)
+                    }
+                    Spacer(minLength: 0)
+                    if isSelected { Image(systemName: "checkmark.circle.fill").foregroundStyle(NonnaTheme.terracotta) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.name) theme, from a pack")
     }
 }
 

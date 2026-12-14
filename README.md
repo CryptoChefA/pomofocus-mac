@@ -45,6 +45,7 @@ After installing, Pomofocus updates itself.
 - Default Obsidian look: graphite surfaces and champagne accents
 - Themes: Obsidian, Ivory (light), Midnight, Forest, Ember, Sakura, Layla (Tiffany baby pink), Écrin (jewel-box red and gold), Piano, Bespoke, Black Ice and London (Westminster across the Thames on a rainy night, drawn on the graphics chip, with optional rain and storm), Match system (follows macOS light/dark), or a custom theme built from a base, a background, a focus colour and a break colour, with readable surfaces worked out for you. Four are offered up front (Match system, Black Ice, London, Layla), in a one-time tip after your first block and at the top of Settings; More themes shows the rest
 - Split focus workspace with an analog timer dial and a dark daily timeline
+- Switch task partway through a focus block: type over what you're working on and press Return, or click Switch task (⇧⌘S, or from the menu bar) to pick what's next, and the timer keeps going. Fixing a typo or adding words only renames it. The time so far stays with the old task and the rest goes to the new one, in History, the day timeline and each task's total. It still counts as one block
 - Cinema mode (⇧⌘F): a full-screen clock for wide and ultrawide displays with rolling digits, a minute tape and a drifting glow, plus your next calendar event under the clock ("Up next: … in 25 min, 3:00 PM"); keeps the display awake, Space pauses, → advances, Esc leaves
 - Seven-day navigator with focus, break, and live-session blocks
 - Break records with planned duration, actual duration, skipped status, and tracked overtime
@@ -75,6 +76,8 @@ After installing, Pomofocus updates itself.
 - Your peak hours in Progress: the best two-hour stretch by blocks finished and how they felt, and the toughest stretch
 - Study together: friends in the same room join one group over encrypted Bluetooth and peer-to-peer Wi-Fi, offline and with no account or server, and everyone's timer follows the host's, breaks included; only the timer and a first name are shared. Friends anywhere can join an online group with its 8-character code instead; it goes through a small relay that can't read what passes through it (see Privacy). The host can send a join link (a page on the Pomofocus site that opens the app with the code ready; the code sits after the #, so the site never receives it) and set a group goal, with everyone's focus in the group added up toward it. When the host ends the session, everyone gets the celebration, and History notes who you studied with
 - Awards: 30 medals in four series (hours, streaks, moments and feats), drawn in code, from common silver to legendary opal. Past work counts the first time you open the app. A new award spins in with fireworks after the block that earned it, and the Awards tab in Progress shows every medal, when you earned it, and this month's challenge, set from your last three months
+- Ranks: a minute of focus is a point, and finishing the block adds 20%. Ten blocks place you (Gold V at most), then you climb Copper, Bronze, Silver, Gold, Platinum, Emerald and Diamond, five divisions each, to Champion. Seasons last four months. Days off cost nothing, and time past 6 hours in a day counts for less, then nothing after 8. Click the emblem on the Focus screen for the full view, which also compares your last four weeks with the study hours 227,524 college students reported in the National Survey of Student Engagement (2024 and 2025). Your crew sees your rank beside your name. The summary at the end of a session shows the points it earned and about how much focus is left to the next rank. Turn ranks and packs off in Settings.
+- Packs: every 25 minutes of focus is one chance at a pack, starting at 3% and rising 1% with each miss (about one every 4.4 hours on average). Chances come from focused minutes, so short sessions add up to exactly the same as long ones and starting and stopping quickly earns nothing. Time past the planned end and past 8 hours in a day doesn't count. You also get one for your first 25 minutes, for placement, for each new tier and for each monthly challenge. Drag across the top to tear one open. Each holds one of 22 items (8 chimes for the timer, 8 sets of emblem colours, 6 themes), with the odds shown and no repeats. They can't be bought.
 - Crews: a standing group of friends, joined once with a code or link, in Study together under the session controls. Starting a session invites the whole crew: each friend gets a Join banner, or a notification if Pomofocus is in the background, and anyone in a session shows Join beside their name. The Focus tab shows who's focusing right now, and the crew list ranks this week's focus hours. You can cheer a friend once every 10 minutes, and they see who cheered. Friends show up while their Pomofocus is open
 - Site blocking: list sites in Settings and, during a focus block, Pomofocus turns their tabs away in Safari, Chrome, Arc, Brave, Edge and Vivaldi to a page that says when the block ends. It checks the front tab once a second, only while a browser is in front, and stops on breaks. macOS asks once per browser to let Pomofocus control it. Turn on Strict and, once a focus block starts, blocking can't be turned off and sites can't be removed until it ends
 - Study timelapse: turn it on in Settings, and the camera keeps a frame every 5 seconds during focus blocks, written straight into a 1080p HEVC movie. A session with more than 50 minutes of focus is cut to 20 seconds of evenly spaced frames when it ends. While timelapse is on, a camera button on the Focus screen turns it off. Pausing pauses the camera and breaks turn it off; the corner of the video shows focus time and a line that climbs while you focus and runs flat on breaks and pauses. Ending the session adds a two-second card with the session's numbers, plays the video in "Your timelapse", and keeps it in Progress → Timelapses, where you can watch, share, save a copy or delete. Videos stay in a private folder only your account can open, older ones can move to the Trash on a schedule (3 months by default), and list names appear on videos only if you turn that on. The camera runs only while a block counts, at 15 frames a second to stay light. If a video call is already using the camera when recording starts, Pomofocus leaves the camera's settings alone, so the call stays smooth.
@@ -143,11 +146,11 @@ The current command-line Swift installation does not bundle XCTest, so the core 
 
 ```sh
 mkdir -p .build/checks
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
 .build/checks/analytics-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
 .build/checks/focus-plan-check
-swiftc Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/ThemeCodes.swift Tests/ThemeCheck/main.swift -o .build/checks/theme-check
+swiftc Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Packs.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/ThemeCodes.swift Tests/ThemeCheck/main.swift -o .build/checks/theme-check
 .build/checks/theme-check
 swiftc Sources/PomodoroNonna/MoodCheckIn.swift Tests/MoodCheck/main.swift -o .build/checks/mood-check
 .build/checks/mood-check
@@ -159,7 +162,7 @@ swiftc Sources/PomodoroNonna/TodoModels.swift Tests/TodoCheck/main.swift -o .bui
 .build/checks/todo-check
 swiftc Sources/PomofocusShared/PomofocusCountdown.swift Tests/CountdownCheck/main.swift -o .build/checks/countdown-check
 .build/checks/countdown-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
 .build/checks/group-check
 swiftc Sources/PomodoroNonna/GroupCode.swift Tests/GroupCodeCheck/main.swift -o .build/checks/group-code-check
 .build/checks/group-code-check
@@ -169,21 +172,27 @@ swiftc Sources/PomodoroNonna/OvertimeReminder.swift Tests/OvertimeReminderCheck/
 .build/checks/overtime-reminder-check
 swiftc Sources/PomodoroNonna/Awards.swift Tests/AwardsCheck/main.swift -o .build/checks/awards-check
 .build/checks/awards-check
+swiftc Sources/PomodoroNonna/Ranks.swift Tests/RanksCheck/main.swift -o .build/checks/ranks-check
+.build/checks/ranks-check
+swiftc Sources/PomodoroNonna/Packs.swift Sources/PomodoroNonna/Awards.swift Tests/PacksCheck/main.swift -o .build/checks/packs-check
+.build/checks/packs-check
 swiftc Sources/PomodoroNonna/Crew.swift Sources/PomodoroNonna/GroupCode.swift Tests/CrewCheck/main.swift -o .build/checks/crew-check
 .build/checks/crew-check
 swiftc Sources/PomodoroNonna/SiteBlocking.swift Tests/SiteBlockCheck/main.swift -o .build/checks/site-block-check
 .build/checks/site-block-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 swiftc Sources/PomodoroNonna/TimelapseShortener.swift Tests/TimelapseCheck/main.swift -o .build/checks/timelapse-check
 .build/checks/timelapse-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Sources/PomodoroNonna/TaskSwitch.swift Tests/TaskSwitchCheck/main.swift -o .build/checks/task-switch-check
+.build/checks/task-switch-check
 ```
 
 ## Architecture
 
 - `AppModel.swift`: timer state machine, local session lifecycle, notifications, and sound lifecycle
 - `AmbientSoundPlayer.swift`: locally generated, looping ambient soundscapes
-- `CueSoundPlayer.swift`: locally generated bell ding for timer cues
+- `CueSoundPlayer.swift`: locally generated bell ding for timer cues, and the chimes from packs
 - `Models.swift`: persistent records and pure analytics calculations
 - `TodoModels.swift`: tasks, due dates, and the quick-add / pasted-notes parser
 - `Insights.swift`: pure, range-filtered insight calculations (trends, time of day, quality, breaks)
@@ -217,6 +226,12 @@ swiftc Sources/PomodoroNonna/TimelapseShortener.swift Tests/TimelapseCheck/main.
 - `Awards.swift`: the awards, worked out from your focus history, including the monthly challenge goal (checked by Tests/AwardsCheck)
 - `MedalArt.swift`: the award medals, drawn in code
 - `AwardsTab.swift`: the Awards tab in Progress
+- `Ranks.swift`: seasons, placement, points and ranks, and the comparison with other students (checked by Tests/RanksCheck)
+- `RankArt.swift`: the rank emblems, drawn in code
+- `RankViews.swift`: the rank button, dashboard card and full view
+- `Packs.swift`: what packs hold, the odds and how they are earned (checked by Tests/PacksCheck)
+- `PackViews.swift`: the pack, tearing it open, and the collection in Awards
+- `SessionGainView.swift`: the points and pack chance in the session summary
 - `AwardReveal.swift`: the spin and fireworks when you earn an award
 - `RelayConnection.swift`: the WebSocket to the relay for an online group or crew, reconnecting on its own
 - `Crew.swift`: crew messages and the roster, with who is online and this week's ranking (checked by Tests/CrewCheck)
@@ -226,6 +241,8 @@ swiftc Sources/PomodoroNonna/TimelapseShortener.swift Tests/TimelapseCheck/main.
 - `SiteBlocker.swift`: reads the front browser tab during a focus block and turns blocked sites away
 - `SiteBlockSettings.swift`: the Site blocking card in Settings
 - `Timelapse.swift`: the study timelapse: camera during focus blocks, frames written straight into a movie
+- `TaskSwitch.swift`: splits a focus block between the tasks it was spent on (checked by Tests/TaskSwitchCheck)
+- `TaskSwitchView.swift`: the Switch task button, its panel and the menu bar version
 - `TimelapseShortener.swift`: cuts a long session's video to 20 seconds, and the video settings (checked by Tests/TimelapseCheck)
 - `TimelapseOverlay.swift`: the focus line and time in the video's corner, and the end card, drawn into the camera's own frames
 - `TimelapsePreview.swift`: the small camera preview on the Focus screen

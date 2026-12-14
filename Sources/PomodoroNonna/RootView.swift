@@ -187,6 +187,23 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
+        .overlay {
+            if let shown = model.shownRank {
+                RankStage(shown: shown) {
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { model.closeRank() }
+                }
+                .transition(.opacity)
+            }
+        }
+        .overlay {
+            if let pack = model.shownPack {
+                PackStage(pack: pack) {
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { model.closePack() }
+                }
+                .id(pack.id)
+                .transition(.opacity)
+            }
+        }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
                 if let invite = CrewLink.shared.invite {

@@ -205,7 +205,7 @@ extension FocusSession {
     }
 }
 
-/// An earlier part of a running block that changed list part-way.
+/// An earlier part of a running block that switched tasks part-way.
 struct BlockSegment: Codable, Equatable, Sendable {
     let taskID: UUID?
     let taskName: String
@@ -266,6 +266,12 @@ struct NonnaSettings: Codable, Equatable, Sendable {
     var showCalendarEvents = false
     var hiddenCalendarIDs: [String] = []
     var celebrateSessions = true
+    /// Ranks and packs.
+    var showsRanks = true
+    /// The timer's chime and the emblem's colours, as `PackItem` ids. Empty for the bell and
+    /// the rank's own colours.
+    var chimeID = ""
+    var emblemID = ""
     /// When a timer has run past its planned time and the Mac sees no keyboard or mouse
     /// for `awayMinutes` (or sleeps, or locks), pause it as of the moment you left.
     var pauseWhenAway = true
@@ -297,7 +303,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         case showCalendarEvents, hiddenCalendarIDs, overtimeAlert
         case celebrateSessions, themeID, customTheme, hasCompletedOnboarding
         case pauseWhenAway, awayMinutes, rateFocus, savedThemes, celebrationStyle, simpleTasks
-        case resetCaptions, resetAmbience
+        case resetCaptions, resetAmbience, showsRanks, chimeID, emblemID
         case menuBarStyle, menuBarColor, menuBarShowsTime, menuBarIconTemplate, menuBarText, screenGlow
     }
 
@@ -330,6 +336,9 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         overtimeAlert = try values.decodeIfPresent(Bool.self, forKey: .overtimeAlert) ?? true
         hiddenCalendarIDs = try values.decodeIfPresent([String].self, forKey: .hiddenCalendarIDs) ?? []
         celebrateSessions = try values.decodeIfPresent(Bool.self, forKey: .celebrateSessions) ?? true
+        showsRanks = try values.decodeIfPresent(Bool.self, forKey: .showsRanks) ?? true
+        chimeID = try values.decodeIfPresent(String.self, forKey: .chimeID) ?? ""
+        emblemID = try values.decodeIfPresent(String.self, forKey: .emblemID) ?? ""
         pauseWhenAway = try values.decodeIfPresent(Bool.self, forKey: .pauseWhenAway) ?? true
         awayMinutes = try values.decodeIfPresent(Int.self, forKey: .awayMinutes) ?? 10
         rateFocus = try values.decodeIfPresent(RatingTiming.self, forKey: .rateFocus) ?? .endOfSession
@@ -353,6 +362,9 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(focusMinutes, forKey: .focusMinutes)
         try values.encode(celebrateSessions, forKey: .celebrateSessions)
+        try values.encode(showsRanks, forKey: .showsRanks)
+        try values.encode(chimeID, forKey: .chimeID)
+        try values.encode(emblemID, forKey: .emblemID)
         try values.encode(pauseWhenAway, forKey: .pauseWhenAway)
         try values.encode(awayMinutes, forKey: .awayMinutes)
         try values.encode(rateFocus, forKey: .rateFocus)
@@ -431,6 +443,10 @@ struct AppData: Codable, Sendable {
     var countdowns: [PomofocusCountdown]? = nil
     /// Awards earned, by award id. Kept once earned, even if the sessions behind them are deleted.
     var awards: [String: EarnedAward]? = nil
+    /// The rank you were last shown, so the next session knows whether you've moved up.
+    var rankSeen: RankSeen? = nil
+    /// Packs waiting and what has come out of them.
+    var packs: PackState? = nil
 
     static let starter = AppData(
         tasks: [
@@ -442,6 +458,12 @@ struct AppData: Codable, Sendable {
         settings: NonnaSettings(),
         activeTimer: nil
     )
+}
+
+struct RankSeen: Codable, Equatable, Sendable {
+    /// When the season began.
+    var season: Date
+    var points: Int
 }
 
 struct TaskTotal: Identifiable, Equatable, Sendable {
