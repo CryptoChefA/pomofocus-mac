@@ -2457,6 +2457,7 @@ struct SessionGain: Equatable, Sendable {
 
     var before: RankStanding
     var after: RankStanding
+    var showsRank = true
     var look: PackItem?
     var packs: Packs?
 }
@@ -2562,18 +2563,20 @@ extension AppModel {
         }
     }
 
-    /// What a sitting did for your rank and your packs. Nil with ranks off.
+    /// What a sitting did for your rank and your packs. Nil with both off.
     func sessionGain(since start: Date) -> SessionGain? {
-        guard settings.showsRanks else { return nil }
         let sitting = sittingPacks.flatMap { $0.run == start ? $0 : nil }
-        let now = data.packs.map { state in
+        let packs = settings.showsPacks ? data.packs : nil
+        let now = packs.map { state in
             let before = sitting?.before ?? state
             return SessionGain.Packs(
                 roll: sitting.flatMap { $0.rolls.first(where: \.won) ?? $0.rolls.last },
                 won: max(0, state.waiting.count + state.owned.count - before.waiting.count - before.owned.count),
                 chance: state.chance, secondsToRoll: state.secondsToRoll, isDone: state.left.isEmpty)
         }
-        return SessionGain(before: Ranks.standing(rankBlocks.filter { $0.start < start }), after: rankStanding, look: emblemLook, packs: now)
+        guard settings.showsRanks || now.map({ !$0.isDone || $0.won > 0 }) == true else { return nil }
+        return SessionGain(before: Ranks.standing(rankBlocks.filter { $0.start < start }), after: rankStanding,
+                           showsRank: settings.showsRanks, look: emblemLook, packs: now)
     }
 
     /// Where you stand this season.
@@ -2632,7 +2635,7 @@ extension AppModel {
 
     /// Adds a block's focus to the next pack.
     private func earnPacks(focused: Int, planned: Int, on start: Date) {
-        guard settings.showsRanks else { return }
+        guard settings.showsPacks else { return }
         let before = data.packs ?? PackState()
         settlePacks(starting: before)
         guard var state = data.packs else { return }
@@ -2646,7 +2649,7 @@ extension AppModel {
     /// Packs that don't depend on luck: the first one, once there's 25 minutes of focus to
     /// show for it, then one for placement, each new tier and each monthly challenge.
     private func settlePacks(starting fresh: PackState = PackState()) {
-        guard settings.showsRanks else { return }
+        guard settings.showsPacks else { return }
         var state: PackState
         if let saved = data.packs { state = saved } else {
             guard data.sessions.reduce(0, { $0 + $1.focusedSeconds }) >= PackState.secondsPerRoll else { return }
@@ -2654,7 +2657,7 @@ extension AppModel {
             state.give(.welcome)
         }
         let standing = rankStanding
-        if let rank = standing.rank { state.reached(tier: rank.tier.rawValue, season: standing.season.start) }
+        if settings.showsRanks, let rank = standing.rank { state.reached(tier: rank.tier.rawValue, season: standing.season.start) }
         if let challenge = monthlyChallenge, challenge.done >= challenge.goal,
            let month = Calendar.current.dateInterval(of: .month, for: Date())?.start { state.metChallenge(month: month) }
         guard state != data.packs else { return }

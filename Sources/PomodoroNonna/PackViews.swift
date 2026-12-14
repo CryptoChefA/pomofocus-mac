@@ -587,7 +587,7 @@ struct ChimePicker: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Chime")
                     .font(.system(size: 12, weight: .medium))
-                Text(chimes.isEmpty ? "More come in packs" : "The sound for timer cues")
+                Text(chimes.isEmpty && model.settings.showsPacks ? "More come in packs" : "The sound for timer cues")
                     .font(.system(size: 10))
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }

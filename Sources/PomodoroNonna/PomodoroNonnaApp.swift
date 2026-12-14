@@ -15,6 +15,7 @@ struct PomodoroNonnaApp: App {
             RootView()
                 .environment(model)
                 .task { GlobalHotkeys.shared.start(model: model) }
+                .task { await StaleWidget.restartAfterUpdate() }
                 .environmentObject(calendarStore)
                 .preferredColorScheme(NonnaTheme.colorScheme)
                 .frame(minWidth: 720, minHeight: 560)

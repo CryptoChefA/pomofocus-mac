@@ -262,9 +262,14 @@ struct SettingsView: View {
                 binding: settingsBinding(\.offersWarmup)
             )
             ToggleRow(
-                title: "Ranks and packs",
-                subtitle: "Focus earns points toward your rank, and chances at packs of chimes, themes and emblem colours",
+                title: "Ranks",
+                subtitle: "Focus earns points toward your rank, shown on Focus and in Progress",
                 binding: settingsBinding(\.showsRanks)
+            )
+            ToggleRow(
+                title: "Packs",
+                subtitle: "Focus earns chances at packs of chimes, themes and emblem colours. You keep what you've found if you turn this off.",
+                binding: settingsBinding(\.showsPacks)
             )
             ToggleRow(
                 title: "Celebrate sessions",

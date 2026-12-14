@@ -12,6 +12,10 @@ final class Updater {
         let version: String
         let notes: String
         let downloadURL: URL
+        var downloadSize: Int64?
+        /// The small update: everything except the sounds that haven't changed.
+        var smallURL: URL?
+        var smallSize: Int64?
     }
 
     enum Phase: Equatable {
@@ -25,6 +29,9 @@ final class Updater {
     }
 
     var phase: Phase = .idle
+    /// How far the download has got.
+    var downloaded = DownloadAmount(received: 0, total: 0)
+    @ObservationIgnored private var installTask: Task<Void, Never>?
     var showsSheet = false
     /// A newer version waiting to be installed: shows the red dot on Settings and the
     /// banner. Remembered across launches until it's installed.
@@ -68,9 +75,23 @@ final class Updater {
     /// The banner's Update now: opens the progress sheet and installs straight away.
     func installAvailable() {
         guard let release = available else { return }
-        phase = .available(release)
         showsSheet = true
-        Task { await install(release) }
+        startInstall(release)
+    }
+
+    func startInstall(_ release: Release) {
+        guard phase != .downloading, phase != .installing else { return }
+        phase = .downloading
+        installTask = Task { await install(release) }
+    }
+
+    /// Stops the download. Nothing has been changed yet, and the update stays available.
+    func cancelDownload() {
+        guard phase == .downloading else { return }
+        installTask?.cancel()
+        installTask = nil
+        phase = .idle
+        showsSheet = false
     }
 
     /// At most once a day, quietly; only speaks up when there's something new.
@@ -108,22 +129,10 @@ final class Updater {
     }
 
     /// Downloads the new version, checks it's really Pomofocus, swaps it in and reopens.
-    func install(_ release: Release) async {
-        phase = .downloading
+    private func install(_ release: Release) async {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("PomofocusUpdate-\(UUID().uuidString)")
         do {
-            let (zip, _) = try await URLSession.shared.download(from: release.downloadURL)
-            phase = .installing
-            let work = FileManager.default.temporaryDirectory.appendingPathComponent("PomofocusUpdate-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            try await Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path])
-            let newApp = work.appendingPathComponent("Pomofocus.app")
-
-            // Only ever install a bundle that is this app, newer, and intact.
-            guard let bundle = Bundle(url: newApp),
-                  bundle.bundleIdentifier == Bundle.main.bundleIdentifier,
-                  let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String,
-                  Self.isVersion(version, newerThan: currentVersion) else { throw UpdateError.notPomofocus }
-            try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
+            let newApp = try await fetchApp(release, into: work)
 
             let target = Self.originalLocation(of: Bundle.main.bundleURL)
             guard !target.path.contains("/AppTranslocation/") else { throw UpdateError.translocated }
@@ -147,11 +156,46 @@ final class Updater {
             // Data is already saved; if something still holds the app open, leave anyway.
             try? await Task.sleep(for: .seconds(3))
             exit(0)
-        } catch let error as UpdateError {
-            phase = .failed(error.message)
         } catch {
-            phase = .failed("The download didn't finish. Try again, or download it from the website.")
+            try? FileManager.default.removeItem(at: work)
+            // Cancelled: the window is already closed, and another try may have started.
+            guard !Task.isCancelled else { return }
+            phase = .failed((error as? UpdateError)?.message ?? "The download didn't finish. Try again, or download it from the website.")
         }
+    }
+
+    /// The new app, unpacked and checked. Tries the small update first; if it can't be
+    /// completed from this copy's sounds, downloads the full one.
+    private func fetchApp(_ release: Release, into work: URL) async throws -> URL {
+        if let url = release.smallURL {
+            do {
+                return try await fetchApp(from: url, size: release.smallSize, into: work.appendingPathComponent("small"), reusingSounds: true)
+            } catch let error where error is UpdateError || error is UpdateDownload.BadStatus {
+                try Task.checkCancellation()
+                phase = .downloading
+            }
+        }
+        return try await fetchApp(from: release.downloadURL, size: release.downloadSize, into: work.appendingPathComponent("full"), reusingSounds: false)
+    }
+
+    private func fetchApp(from url: URL, size: Int64?, into folder: URL, reusingSounds: Bool) async throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let zip = folder.appendingPathComponent("Pomofocus.zip")
+        try await UpdateDownload.fetch(url, size: size ?? 0, to: zip) { [weak self] in self?.downloaded = $0 }
+        phase = .installing
+        try await Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+        let newApp = folder.appendingPathComponent("Pomofocus.app")
+        if reusingSounds {
+            let installed = Bundle.main.bundleURL
+            guard await Task.detached(operation: { SmallUpdate.restoreSounds(in: newApp, from: installed) }).value else { throw UpdateError.notPomofocus }
+        }
+        // Only ever install a bundle that is this app, newer, and intact.
+        guard let bundle = Bundle(url: newApp),
+              bundle.bundleIdentifier == Bundle.main.bundleIdentifier,
+              let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String,
+              Self.isVersion(version, newerThan: currentVersion) else { throw UpdateError.notPomofocus }
+        try await Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
+        return newApp
     }
 
     /// A tiny script that waits for Pomofocus to quit, replaces it, and opens the new one.
@@ -245,18 +289,24 @@ final class Updater {
             struct Asset: Decodable {
                 let name: String
                 let browser_download_url: URL
+                let size: Int64?
             }
             let tag_name: String
             let body: String?
             let assets: [Asset]
         }
         let payload = try JSONDecoder().decode(Payload.self, from: data)
-        guard let asset = payload.assets.first(where: { $0.name == "Pomofocus.zip" }),
-              asset.browser_download_url.scheme == "https",
-              asset.browser_download_url.host == "github.com",
-              asset.browser_download_url.path.hasPrefix("/CryptoChefA/pomofocus-mac/releases/download/") else { throw UpdateError.unreachable }
+        func asset(_ name: String) -> Payload.Asset? {
+            payload.assets.first {
+                $0.name == name && $0.browser_download_url.scheme == "https" && $0.browser_download_url.host == "github.com"
+                    && $0.browser_download_url.path.hasPrefix("/CryptoChefA/pomofocus-mac/releases/download/")
+            }
+        }
+        guard let full = asset("Pomofocus.zip") else { throw UpdateError.unreachable }
+        let small = asset("Pomofocus-update.zip")
         let version = payload.tag_name.hasPrefix("v") ? String(payload.tag_name.dropFirst()) : payload.tag_name
-        return Release(version: version, notes: payload.body ?? "", downloadURL: asset.browser_download_url)
+        return Release(version: version, notes: payload.body ?? "", downloadURL: full.browser_download_url, downloadSize: full.size,
+                       smallURL: small?.browser_download_url, smallSize: small?.size)
     }
 
     /// "0.23.0" is newer than "0.22.1"; missing parts count as 0.
@@ -312,17 +362,31 @@ struct UpdateSheet: View {
                         .buttonStyle(NonnaButtonStyle(prominent: false))
                         .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Update now") { Task { await updater.install(release) } }
+                    Button("Update now") { updater.startInstall(release) }
                         .buttonStyle(NonnaButtonStyle())
                         .keyboardShortcut(.defaultAction)
                 }
             case .checking:
                 header("Checking for updates…", nil)
                 ProgressView().controlSize(.small)
-            case .downloading, .installing:
-                header(updater.phase == .downloading ? "Downloading…" : "Installing…", updater.timerIsRunning?() == true
-                       ? "Pomofocus will close and reopen in a moment. Your timer keeps counting."
-                       : "Pomofocus will close and reopen in a moment.")
+            case .downloading:
+                header("Downloading the update", closingNote)
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: updater.downloaded.fraction)
+                        .tint(NonnaTheme.terracotta)
+                        .accessibilityLabel("Download")
+                    Text(updater.downloaded.label)
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                }
+                buttons {
+                    Button("Cancel") { updater.cancelDownload() }
+                        .buttonStyle(NonnaButtonStyle(prominent: false))
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                }
+            case .installing:
+                header("Installing…", closingNote)
                 ProgressView().controlSize(.small)
             case .upToDate:
                 header("You're up to date", "Pomofocus \(updater.currentVersion) is the newest version.")
@@ -345,6 +409,12 @@ struct UpdateSheet: View {
         .foregroundStyle(NonnaTheme.ink)
         .preferredColorScheme(NonnaTheme.colorScheme)
         .interactiveDismissDisabled(updater.phase == .downloading || updater.phase == .installing)
+    }
+
+    private var closingNote: String {
+        updater.timerIsRunning?() == true
+            ? "Pomofocus closes and reopens when it's done. Your timer keeps counting."
+            : "Pomofocus closes and reopens when it's done."
     }
 
     private var okButton: some View {

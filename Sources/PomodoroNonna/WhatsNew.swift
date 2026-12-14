@@ -14,6 +14,11 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.3", [
+            Item(icon: "square.grid.2x2", title: "Widgets keep working after an update", detail: "The desktop widgets could freeze after Pomofocus updated, because macOS kept running the old version of them. Pomofocus now restarts its widgets the first time it opens after an update."),
+            Item(icon: "arrow.down.circle", title: "Smaller updates", detail: "From the next update on, Pomofocus downloads only what changed and keeps the sounds you already have. That's about 6 MB instead of 27. The update window shows how far the download is, and you can cancel it. If the connection drops, it carries on from where it stopped."),
+            Item(icon: "switch.2", title: "Ranks and packs are separate", detail: "Settings has a switch for each, so you can use one without the other. If you had them turned off, both stay off."),
+        ]),
         ("0.28.2", [
             Item(icon: "figure.walk", title: "A short block after time away", detail: "After 3 or more days away, the Focus screen offers a 10 minute first block. One click sets it, and the block after it is your usual length. You can turn the offer off in Settings. If you have a focus plan, it already shortens your first blocks back."),
         ]),

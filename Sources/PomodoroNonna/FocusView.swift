@@ -71,10 +71,8 @@ struct FocusView: View {
                                 .padding(.trailing, 4)
                         }
                         TimelapseButton()
-                        if model.settings.showsRanks {
-                            if model.data.packs?.waiting.isEmpty == false { PackButton() }
-                            RankButton()
-                        }
+                        if model.settings.showsPacks, model.data.packs?.waiting.isEmpty == false { PackButton() }
+                        if model.settings.showsRanks { RankButton() }
                         TogetherButton { showsStudyTogether = true }
                         Button {
                             CinematicController.shared.enter(model: model)

@@ -33,9 +33,11 @@ struct SessionGainFrame: View {
 
     var body: some View {
         HStack(spacing: 34) {
-            if gain.after.points == nil { placing } else { climb }
+            if gain.showsRank {
+                if gain.after.points == nil { placing } else { climb }
+            }
             if let packs = gain.packs, !packs.isDone || packs.won > 0 {
-                Rectangle().fill(NonnaTheme.line).frame(width: 1, height: 58)
+                if gain.showsRank { Rectangle().fill(NonnaTheme.line).frame(width: 1, height: 58) }
                 pack(packs)
             }
         }

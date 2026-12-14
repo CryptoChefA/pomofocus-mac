@@ -107,6 +107,20 @@ chmod 755 "$WIDGET_DIR/Contents/MacOS/PomofocusWidgetExtension"
 rm -f -- "$ARCHIVE_PATH"
 # --norsrc keeps macOS metadata (._ files) out of the archive.
 /usr/bin/ditto -c -k --norsrc --keepParent "$TEMP_APP_DIR" "$ARCHIVE_PATH"
+# The small update: the same signed app without the sounds listed in update-sounds.sha256,
+# which every copy from 0.28.3 on already has. A new or changed sound isn't on the list, so
+# it stays in. Publish it as Pomofocus-update.zip next to Pomofocus.zip.
+UPDATE_PATH="$PROJECT_DIR/outputs/Pomofocus-$VERSION-update.zip"
+UPDATE_APP_DIR="$TASK_BUILD_DIR/update/Pomofocus.app"
+mkdir -p "${UPDATE_APP_DIR:h}"
+/usr/bin/ditto "$TEMP_APP_DIR" "$UPDATE_APP_DIR"
+for sound in "$UPDATE_APP_DIR"/Contents/Resources/*.m4a; do
+  if grep -q "^$(shasum -a 256 "$sound" | awk '{print $1}')  ${sound:t}$" "$SCRIPT_DIR/update-sounds.sha256"; then
+    rm -- "$sound"
+  fi
+done
+rm -f -- "$UPDATE_PATH"
+/usr/bin/ditto -c -k --norsrc --keepParent "$UPDATE_APP_DIR" "$UPDATE_PATH"
 /usr/bin/ditto "$TEMP_APP_DIR" "$APP_DIR"
 # The unpacked copy has the installed app's bundle id. Unregister it so macOS keeps
 # running the widget from /Applications; otherwise the widget can vanish from the gallery.
