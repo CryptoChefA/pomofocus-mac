@@ -32,6 +32,7 @@ struct PeakHours: Equatable {
         let start: Int
         let end: Int
         let blocks: Int
+        let finished: Int
         let finishRate: Double
         let averageRating: Double?
         let quality: Double
@@ -39,16 +40,29 @@ struct PeakHours: Equatable {
 
     let hours: [Hour]
     let blockCount: Int
-    /// The best two-hour stretch, once there's enough to say.
+    /// Your average over every block, on the same 0...1 scale as `Hour.quality`.
+    let overall: Double
+    /// The best two-hour stretch, only when it's clearly ahead of every other.
     let best: Window?
-    /// The hardest two-hour stretch, when it's clearly worse than the best.
+    /// The hardest two-hour stretch, when it's clearly below your average.
     let hardest: Window?
 
-    /// Blocks needed before naming a peak, and in a window before it can be the one.
+    /// Blocks needed before saying anything, and in a stretch before it can be named.
     static let minimumBlocks = 8
-    static let minimumInWindow = 3
+    static let minimumInWindow = 6
+    /// How far the best stretch must lead the next one that doesn't share an hour with it.
+    static let clearLead = 0.03
+    /// How far below your average the hardest stretch must be.
+    static let clearDrop = 0.1
 
-    var hasEnoughData: Bool { blockCount >= Self.minimumBlocks && best != nil }
+    var hasEnoughData: Bool { blockCount >= Self.minimumBlocks }
+
+    /// An hour's quality pulled toward your average by a few blocks' worth, so an hour
+    /// with one good block doesn't look like your best. Used to shade the chart.
+    func steadyQuality(_ hour: Hour) -> Double {
+        let prior = Double(Self.minimumInWindow)
+        return (hour.quality * Double(hour.blocks) + overall * prior) / (Double(hour.blocks) + prior)
+    }
 
     static func calculate(sessions: [FocusSession], days: Int = 60, now: Date = Date(),
                           calendar: Calendar = .current) -> PeakHours {
@@ -76,24 +90,35 @@ struct PeakHours: Equatable {
             let rated = slice.reduce(0) { $0 + $1.rated }
             let ratingSum = slice.reduce(0) { $0 + $1.ratingSum }
             let quality = slice.reduce(0.0) { $0 + $1.quality * Double($1.blocks) } / Double(count)
-            return Window(start: start, end: (start + 2) % 24, blocks: count,
+            return Window(start: start, end: (start + 2) % 24, blocks: count, finished: finished,
                           finishRate: Double(finished) / Double(count),
                           averageRating: rated == 0 ? nil : Double(ratingSum) / Double(rated), quality: quality)
         }
         let windows = (0..<24).compactMap(window)
-        // Ranked with a little caution: each window's quality is pulled toward your overall
-        // average by a few blocks' worth, so three great blocks don't outrank eight good ones.
+        // Ranked with caution: each window's quality is pulled toward your overall average by
+        // a few blocks' worth, so a handful of great blocks don't outrank many good ones.
         let overall = blocks.isEmpty ? 0 : hours.reduce(0.0) { $0 + $1.quality * Double($1.blocks) } / Double(blocks.count)
         func confidence(_ w: Window) -> Double {
             let prior = Double(minimumInWindow)
             return (w.quality * Double(w.blocks) + overall * prior) / (Double(w.blocks) + prior)
         }
-        let best = windows.max { confidence($0) < confidence($1) }
-        let worst = windows.min { confidence($0) < confidence($1) }
-        let hardest = (best != nil && worst != nil && worst!.quality <= best!.quality - 0.2) ? worst : nil
-        return PeakHours(hours: hours, blockCount: blocks.count,
-                         best: blocks.count >= minimumBlocks ? best : nil,
-                         hardest: blocks.count >= minimumBlocks ? hardest : nil)
+        func overlaps(_ a: Window, _ b: Window) -> Bool {
+            let d = abs(a.start - b.start)
+            return min(d, 24 - d) <= 1
+        }
+        var best = windows.max { confidence($0) < confidence($1) }
+        // Named only when it clearly leads the next best stretch that doesn't share an hour.
+        if let top = best, let next = windows.filter({ !overlaps($0, top) }).max(by: { confidence($0) < confidence($1) }),
+           confidence(top) - confidence(next) < clearLead {
+            best = nil
+        }
+        var hardest = windows.min { confidence($0) < confidence($1) }
+        if let low = hardest, low.quality > overall - clearDrop || best.map({ overlaps($0, low) }) == true {
+            hardest = nil
+        }
+        let enough = blocks.count >= minimumBlocks
+        return PeakHours(hours: hours, blockCount: blocks.count, overall: overall,
+                         best: enough ? best : nil, hardest: enough ? hardest : nil)
     }
 }
 

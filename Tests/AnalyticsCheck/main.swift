@@ -242,6 +242,18 @@ check(peak.hasEnoughData, "fourteen blocks are enough to name a peak")
 check(peak.best?.start == 9 && peak.best?.end == 11, "the best stretch is the finished, focused mornings (got \(String(describing: peak.best)))")
 check(peak.hardest?.start == 21 || peak.hardest?.start == 22, "late, restless blocks are the hardest stretch")
 check(peak.hours[22].finishRate == 0 && peak.hours[9].finishRate == 1, "finish rates per hour")
+check(peak.best?.finished == 8 && peak.best?.blocks == 8, "the best stretch counts its finished blocks")
+// Two stretches about as good: neither is called the best, but a clearly weak one is named.
+var even = (1...6).map { block(hour: 9, day: $0, minutes: 25, rating: 4) }
+even += (1...6).map { block(hour: 14, day: $0, minutes: 25, rating: 4) }
+even += (1...6).map { block(hour: 20, day: $0, minutes: 15, outcome: .finishedEarly, rating: 2) }
+let level = PeakHours.calculate(sessions: even, now: now, calendar: calendar)
+check(level.hasEnoughData && level.best == nil, "no best stretch when two are level (got \(String(describing: level.best)))")
+check(level.hardest?.start == 19 || level.hardest?.start == 20, "the weak evening is still named")
+// A few perfect early blocks don't make the best stretch.
+let dawn = (1...4).map { block(hour: 6, day: $0, minutes: 25, rating: 5) }
+let fewGreat = PeakHours.calculate(sessions: mornings + nights + dawn, now: now, calendar: calendar)
+check(fewGreat.best?.start == 9, "four perfect blocks don't beat eight good ones")
 let thin = PeakHours.calculate(sessions: Array(mornings.prefix(3)), now: now, calendar: calendar)
 check(!thin.hasEnoughData && thin.best == nil, "too few blocks to say anything")
 check(13.clockHourLabel == "1 PM" && 0.clockHourLabel == "12 AM" && 12.clockHourLabel == "12 PM", "hour labels")

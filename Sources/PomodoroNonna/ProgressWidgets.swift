@@ -1145,8 +1145,46 @@ struct StatWidgetView: View {
     let onMetric: (DashboardMetric) -> Void
 
     private var analytics: AnalyticsSnapshot { model.analytics }
+    @State private var hovering = false
+
+    /// Tiles that aren't buttons themselves but open a detail view when clicked.
+    private var link: DashboardMetric? {
+        guard size != .extraLarge else { return nil }
+        switch kind {
+        case .today, .thisWeek: return .focus
+        case .dailyFocus, .hoursByWeek: return size == .medium ? .focus : nil
+        case .peakHours: return .rhythm
+        default: return nil
+        }
+    }
+
+    /// Whether clicking the tile opens something, so its corner shows an arrow.
+    private var opensDetail: Bool {
+        if link != nil { return true }
+        switch kind {
+        case .streak, .focusTotal, .completed, .daysUsed, .breakTime, .breakOvertime: return true
+        case .focusScore: return size != .extraLarge
+        default: return false
+        }
+    }
 
     var body: some View {
+        Group {
+            if let link {
+                Button { onMetric(link) } label: { tile.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .help("Click for details")
+            } else {
+                tile
+            }
+        }
+        .onHover { inside in
+            guard opensDetail, hovering != inside else { return }
+            withAnimation(NonnaMotion.quick) { hovering = inside }
+        }
+    }
+
+    private var tile: some View {
         Group {
             switch kind {
             case .today: today
@@ -1200,6 +1238,16 @@ struct StatWidgetView: View {
                 Text(trailing)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(NonnaTheme.secondaryInk)
+            }
+            if opensDetail {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(hovering ? NonnaTheme.ink : NonnaTheme.secondaryInk.opacity(0.7))
+                    .frame(width: 17, height: 17)
+                    .background(Circle().fill(NonnaTheme.ink.opacity(hovering ? 0.1 : 0.05)))
+                    .padding(.vertical, -2)
+                    .offset(x: hovering ? 1 : 0, y: hovering ? -1 : 0)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -1417,9 +1465,14 @@ struct StatWidgetView: View {
             padded {
                 heading()
                 Spacer(minLength: 0)
-                if let best = peak.best, peak.hasEnoughData {
+                if peak.hasEnoughData, let best = peak.best {
                     value("\(best.start.clockHourLabel) to \(best.end.clockHourLabel)", size: 24)
                     caption(peak.hardest.map { "Toughest: \($0.start.clockHourLabel) to \($0.end.clockHourLabel)" } ?? "Your best two hours")
+                } else if peak.hasEnoughData, let hardest = peak.hardest {
+                    value("\(hardest.start.clockHourLabel) to \(hardest.end.clockHourLabel)", size: 24)
+                    caption("Your weakest two hours")
+                } else if peak.hasEnoughData {
+                    caption("No two hours stand out yet. \(peak.blockCount) blocks so far.")
                 } else {
                     caption("Shows after \(PeakHours.minimumBlocks) blocks. You've finished \(peak.blockCount).")
                 }

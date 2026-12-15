@@ -261,7 +261,12 @@ struct RootView: View {
             WhatsNewSheet { Updater.shared.showsWhatsNew = false }
         }
         .task {
-            Updater.shared.prepareToQuit = { [model] in await model.flushForQuit() }
+            Updater.shared.prepareToQuit = { [model] in
+                // Close the timelapse first: if quitting stalls, the app exits without
+                // the usual quit steps, and an open movie would be left unplayable.
+                Timelapse.shared.closeBeforeQuitting()
+                return await model.flushForQuit()
+            }
             Updater.shared.timerIsRunning = { [model] in model.status != .idle }
             // Decide about onboarding vs What's new only once the data has loaded.
             while !model.hasLoaded, model.storageError == nil {

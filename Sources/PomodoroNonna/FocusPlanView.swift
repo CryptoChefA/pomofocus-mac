@@ -217,7 +217,7 @@ struct FocusPlanView: View {
         AdaptiveColumns(compact) {
             CollapsibleCard(title: "House rules", icon: "checkmark.seal", storageKey: "plan.rulesOpen") {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(plan.rules.enumerated()), id: \.offset) { _, rule in
+                    ForEach(Array(plan.rules.enumerated()), id: \.offset) { index, rule in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(rule.title).font(.system(size: 13, weight: .semibold))
@@ -228,6 +228,7 @@ struct FocusPlanView: View {
                                 .foregroundStyle(NonnaTheme.secondaryInk)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        .foldRow(index)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -239,12 +240,13 @@ struct FocusPlanView: View {
                         Text("Breaks that rest your attention.")
                             .font(.system(size: 12))
                             .foregroundStyle(NonnaTheme.secondaryInk)
-                        ForEach(Array(plan.breakMenu.enumerated()), id: \.offset) { _, idea in
+                        ForEach(Array(plan.breakMenu.enumerated()), id: \.offset) { index, idea in
                             HStack(alignment: .firstTextBaseline, spacing: 9) {
                                 Circle().fill(NonnaTheme.sage).frame(width: 5, height: 5)
                                 Text(idea.title).font(.system(size: 12))
                                 SourceChip(guidance: idea)
                             }
+                            .foldRow(index + 1)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1114,6 +1116,7 @@ private struct CollapsibleCard<Content: View>: View {
     let icon: String
     @AppStorage private var open: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var opening = false
     @ViewBuilder let content: Content
 
     init(title: String, icon: String, storageKey: String, @ViewBuilder content: () -> Content) {
@@ -1127,7 +1130,11 @@ private struct CollapsibleCard<Content: View>: View {
         NonnaCard {
             VStack(alignment: .leading, spacing: 14) {
                 Button {
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.05)) { open.toggle() }
+                    opening = !open
+                    withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { open.toggle() }
+                    if opening {
+                        Task { try? await Task.sleep(for: .seconds(1)); opening = false }
+                    }
                 } label: {
                     HStack {
                         Label(title, systemImage: icon)
@@ -1140,12 +1147,14 @@ private struct CollapsibleCard<Content: View>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FoldHeaderStyle())
                 .help(open ? "Collapse" : "Expand")
+                .accessibilityValue(open ? "Expanded" : "Collapsed")
 
                 if open {
                     content
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .environment(\.foldOpening, opening)
+                        .transition(.fold(reduceMotion: reduceMotion))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

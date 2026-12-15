@@ -106,6 +106,9 @@ final class Timelapse {
         shortenLeftovers()
     }
 
+    /// Closes any movie being recorded, before an update quits the app.
+    func closeBeforeQuitting() { recorder.finishBeforeQuitting() }
+
     /// Movies still to be shortened, by file name, with how many camera frames each has.
     nonisolated private static let unshortenedKey = "timelapseUnshortened"
 
@@ -646,8 +649,11 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             onProblem?("The timelapse couldn't be saved: \(error.localizedDescription)")
             return false
         }
-        // Written in pieces, so a crash or a power cut still leaves a movie that plays.
-        writer.movieFragmentInterval = CMTime(seconds: 30, preferredTimescale: 600)
+        // Written in pieces, so a crash, a forced quit or a power cut still leaves a movie
+        // that plays. The interval is movie time, not clock time: at one frame every 5 s and
+        // 30 frames a second, one second of movie is 2.5 minutes of recording. It was 30 s
+        // of movie (75 minutes), so most sessions never wrote a piece before they ended.
+        writer.movieFragmentInterval = CMTime(seconds: 1, preferredTimescale: 600)
         let input = TimelapseShortener.videoInput(for: writer, width: width, height: height)
         input.expectsMediaDataInRealTime = true
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)

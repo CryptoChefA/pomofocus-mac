@@ -14,6 +14,12 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.5", [
+            Item(icon: "clock", title: "Peak hours you can trust", detail: "A stretch now needs at least 6 blocks, and it's only called your best when it's clearly ahead. If no two hours stand out, the card says so and shows your weakest stretch instead. It says how many blocks you finished, and darker bars mean that hour went better."),
+            Item(icon: "record.circle", title: "Timelapses survive a sudden quit", detail: "A timelapse cut off by an update, a crash or a power cut could fail to open. Pomofocus now saves it in pieces every few minutes, so it plays up to where it stopped, and it closes the movie properly before updating."),
+            Item(icon: "arrow.up.right", title: "Tiles show what opens", detail: "Progress tiles that open more detail have a small arrow in the corner. Today, This week, the small charts and Peak hours open their details too."),
+            Item(icon: "rectangle.expand.vertical", title: "Smoother sections", detail: "House rules, the Break menu and the Settings sections fold open more smoothly. In House rules and the Break menu, each line arrives in turn."),
+        ]),
         ("0.28.4", [
             Item(icon: "gauge.with.dots.needle.67percent", title: "See why your focus score isn't 100", detail: "Click your focus score in Progress, at any size. It shows how many points each part lost, biggest first, with what happened and what would raise it."),
         ]),

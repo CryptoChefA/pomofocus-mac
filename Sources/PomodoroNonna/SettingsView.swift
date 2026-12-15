@@ -608,7 +608,7 @@ struct SettingsCard<Content: View>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FoldHeaderStyle())
                 .help(open ? "Collapse" : "Expand")
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
 
@@ -618,9 +618,7 @@ struct SettingsCard<Content: View>: View {
                     // Opening, the settings ease down into place; closing, they fade quickly
                     // while the card folds up around them.
                     content
-                        .transition(reduceMotion ? .opacity : .asymmetric(
-                            insertion: .opacity.combined(with: .offset(y: -8)).animation(.easeOut(duration: 0.32).delay(0.06)),
-                            removal: .opacity.animation(.easeIn(duration: 0.14))))
+                        .transition(.fold(reduceMotion: reduceMotion))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

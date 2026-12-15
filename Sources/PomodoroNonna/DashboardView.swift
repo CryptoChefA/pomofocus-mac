@@ -868,19 +868,22 @@ struct PeakHoursCard: View {
                 HStack(spacing: 7) {
                     Text("Your peak hours")
                         .font(.system(size: 18, weight: .semibold))
-                    InfoButton(title: "Your peak hours", text: "Based on the last 60 days. Each hour is scored by how often you finished its blocks and how you rated them, not by minutes. The highlighted stretch is your best two hours.")
+                    InfoButton(title: "Your peak hours", text: "Based on the last 60 days. Each two-hour stretch is scored by how often you finished its blocks and how you rated them, not by minutes. A stretch needs \(PeakHours.minimumBlocks - 2) blocks, and it's only named your best when it's clearly ahead of the rest.")
                 }
-                if peak.hasEnoughData, let best = peak.best {
+                if peak.hasEnoughData {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("You focus best from \(range(best))")
+                        Text(headline(peak))
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(NonnaTheme.ink)
-                        Text(summary(best: best, hardest: peak.hardest))
+                        Text(summary(peak))
                             .font(.system(size: 12))
                             .foregroundStyle(NonnaTheme.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    chart(peak, best: best)
+                    chart(peak)
+                    Text("Bar height is minutes focused. Darker bars went better.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
                 } else {
                     EmptyState(
                         icon: "clock",
@@ -892,22 +895,57 @@ struct PeakHoursCard: View {
         }
     }
 
-    private func summary(best: PeakHours.Window, hardest: PeakHours.Window?) -> String {
-        var text = "You finish \(Int((best.finishRate * 100).rounded()))% of blocks you start then"
-        if let feel = feeling(best.averageRating) { text += " and usually rate them \(feel)" }
-        text += ". Do your hardest work there."
-        if let hardest {
-            text += " Your weakest stretch is \(range(hardest)); keep lighter work for that."
-        }
-        return text
+    private func headline(_ peak: PeakHours) -> String {
+        if let best = peak.best { return "You focus best from \(range(best))" }
+        if let hardest = peak.hardest { return "\(range(hardest)) is your weakest stretch" }
+        return "No clear best time yet"
     }
 
-    private func chart(_ peak: PeakHours, best: PeakHours.Window) -> some View {
+    private func record(_ window: PeakHours.Window) -> String {
+        var text = "You finished \(window.finished) of \(window.blocks) blocks you started then"
+        if let feel = feeling(window.averageRating) { text += " and usually rated them \(feel)" }
+        return text + "."
+    }
+
+    private func summary(_ peak: PeakHours) -> String {
+        if let best = peak.best {
+            var text = record(best) + " Do your hardest work there."
+            if let hardest = peak.hardest {
+                text += " Your weakest stretch is \(range(hardest)), where you finished \(hardest.finished) of \(hardest.blocks); keep lighter work for that."
+            }
+            return text
+        }
+        if let hardest = peak.hardest {
+            return record(hardest) + " Keep lighter work for that. No other two hours stand out yet."
+        }
+        return "Your hours score about the same so far. Rate your blocks when they end to sharpen this."
+    }
+
+    /// Whole-hour steps for the minutes axis, about three of them.
+    private static func axisMinutes(top: Int) -> [Int] {
+        let hours = max(1, Int((Double(top) / 60).rounded(.up)))
+        let step = [1, 2, 3, 5, 10, 15, 20, 25, 50, 100, 200, 500].first { hours <= $0 * 3 } ?? 1_000
+        let last = Int((Double(hours) / Double(step)).rounded(.up)) * step
+        return Array(stride(from: 0, through: last, by: step)).map { $0 * 60 }
+    }
+
+    private func chart(_ peak: PeakHours) -> some View {
+        let best = peak.best
         let active = peak.hours.filter { $0.blocks > 0 }.map(\.hour)
-        let first = min(active.min() ?? 8, best.start)
-        let last = max(active.max() ?? 22, (best.end + 23) % 24)
+        let first = min(active.min() ?? 8, best?.start ?? 23)
+        let last = max(active.max() ?? 22, best.map { ($0.end + 23) % 24 } ?? 0)
         let shown = peak.hours.filter { $0.hour >= first && $0.hour <= last }
-        let bestHours: Set<Int> = [best.start, (best.start + 1) % 24]
+        let bestHours: Set<Int> = best.map { [$0.start, ($0.start + 1) % 24] } ?? []
+        // Shade relative to your own range, so the difference between hours shows.
+        let scores = shown.filter { $0.blocks > 0 }.map(peak.steadyQuality)
+        let low = scores.min() ?? 0, high = scores.max() ?? 1
+        func shade(_ hour: PeakHours.Hour) -> Double {
+            guard hour.blocks > 0 else { return 0 }
+            if bestHours.contains(hour.hour) { return 1 }
+            guard high - low > 0.001 else { return 0.5 }
+            return 0.15 + 0.6 * (peak.steadyQuality(hour) - low) / (high - low)
+        }
+        let ticks = Self.axisMinutes(top: shown.map(\.minutes).max() ?? 60)
         // Bars take about 60% of each hour's slot.
         let barWidth = max(4, min(26, (chartWidth - 40) / CGFloat(max(1, last - first + 1)) * 0.6))
         return Chart {
@@ -917,13 +955,12 @@ struct PeakHoursCard: View {
                     y: .value("Minutes", hour.minutes),
                     width: .fixed(barWidth)
                 )
-                .foregroundStyle(bestHours.contains(hour.hour)
-                                 ? NonnaTheme.terracotta
-                                 : NonnaTheme.terracotta.opacity(hour.blocks == 0 ? 0 : 0.18 + 0.4 * hour.quality))
+                .foregroundStyle(NonnaTheme.terracotta.opacity(shade(hour)))
                 .cornerRadius(3)
             }
         }
         .chartXScale(domain: (Double(first) - 0.5)...(Double(last) + 0.5))
+        .chartYScale(domain: 0...(ticks.last ?? 60))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
         .chartHover(Double.self) { hour in
             let h = hour.map { min(last, max(first, Int($0.rounded()))) }
@@ -943,7 +980,7 @@ struct PeakHoursCard: View {
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+            AxisMarks(position: .leading, values: ticks) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                     .foregroundStyle(NonnaTheme.line)
                 AxisValueLabel {
@@ -953,7 +990,7 @@ struct PeakHoursCard: View {
             }
         }
         .frame(minHeight: 80, idealHeight: 170, maxHeight: 170)
-        .accessibilityLabel("Focus minutes by hour. Best from \(range(best)).")
+        .accessibilityLabel("Focus minutes by hour. \(headline(peak)).")
     }
 
     private func lines(_ hour: PeakHours.Hour) -> [String] {

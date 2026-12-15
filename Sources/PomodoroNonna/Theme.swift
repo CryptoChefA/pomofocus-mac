@@ -142,6 +142,82 @@ enum NonnaMotion {
 }
 
 extension AnyTransition {
+    /// A section folding open: its contents ease down out of a soft blur while the card
+    /// grows around them; folding shut, they fade quickly as the card closes up.
+    static func fold(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .modifier(active: FoldLook(shown: false), identity: FoldLook(shown: true))
+                .animation(.easeOut(duration: 0.34).delay(0.05)),
+            removal: .opacity.animation(.easeIn(duration: 0.14)))
+    }
+}
+
+private struct FoldLook: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : -10)
+            .blur(radius: shown ? 0 : 3)
+    }
+}
+
+private struct FoldOpeningKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True for a moment after a section is opened, so its rows can arrive one after another.
+    var foldOpening: Bool {
+        get { self[FoldOpeningKey.self] }
+        set { self[FoldOpeningKey.self] = newValue }
+    }
+}
+
+/// One row of a section that folds open: it arrives a beat after the one above it.
+/// Rows show at once when the section was already open, or with Reduce Motion.
+struct FoldRow: ViewModifier {
+    let index: Int
+    @Environment(\.foldOpening) private var opening
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = true
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 6)
+            .onAppear {
+                guard opening, !reduceMotion else { return }
+                shown = false
+                withAnimation(.spring(duration: 0.4, bounce: 0.1).delay(0.08 + 0.04 * Double(min(index, 8)))) { shown = true }
+            }
+    }
+}
+
+extension View {
+    func foldRow(_ index: Int) -> some View { modifier(FoldRow(index: index)) }
+}
+
+/// A section heading that folds its card: a soft wash on hover and a slight give when pressed.
+struct FoldHeaderStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(NonnaTheme.ink.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0)))
+            .padding(.horizontal, -8)
+            .padding(.vertical, -6)
+            .scaleEffect(configuration.isPressed ? 0.99 : 1)
+            .animation(NonnaMotion.quick, value: configuration.isPressed)
+            .animation(NonnaMotion.quick, value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
+extension AnyTransition {
     /// Banners and notices ease down into place, then fade and lift away as they go, while
     /// what's below glides up to fill the gap. A plain fade with Reduce Motion.
     static func banner(reduceMotion: Bool) -> AnyTransition {
