@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.6", [
+            Item(icon: "gift", title: "A better pack opening", detail: "The pack rises into place and the tear follows your pointer smoothly, finishing or falling back on its own when you let go. Light builds inside, white at first so the rarity stays a surprise, then it bursts in the rarity's colour. Rarer packs hold the moment longer, with beams and a glint across what you found. Next pack moves straight on to the next one."),
+        ]),
         ("0.28.5", [
             Item(icon: "clock", title: "Peak hours you can trust", detail: "A stretch now needs at least 6 blocks, and it's only called your best when it's clearly ahead. If no two hours stand out, the card says so and shows your weakest stretch instead. It says how many blocks you finished, and darker bars mean that hour went better."),
             Item(icon: "record.circle", title: "Timelapses survive a sudden quit", detail: "A timelapse cut off by an update, a crash or a power cut could fail to open. Pomofocus now saves it in pieces every few minutes, so it plays up to where it stopped, and it closes the movie properly before updating."),

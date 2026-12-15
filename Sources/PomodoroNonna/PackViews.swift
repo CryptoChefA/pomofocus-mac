@@ -135,8 +135,9 @@ struct PackArt: View, Equatable {
 
 // MARK: - Opening one
 
-/// Opening a pack: drag across the top and it tears under the pointer, then what's inside
-/// comes up out of it. The clock only runs while something is moving.
+/// Opening a pack: it rises into place, you drag across the top and it tears under the
+/// pointer, light builds inside (longer and in the rarity's colour for rarer packs), then
+/// it bursts and what's inside comes up out of it. The clock only runs while something moves.
 struct PackStage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -145,23 +146,31 @@ struct PackStage: View {
 
     @State private var tear = 0.0
     @State private var fromRight = false
+    /// The tear easing on its own: finishing after a release or the Open button, or falling back.
+    @State private var glide: (from: Double, to: Double, start: Date, length: Double)?
+    @State private var appeared: Date?
     @State private var opened: Date?
     @State private var settled = true
+    @State private var runToken = 0
     @State private var showsOdds = false
 
     private var item: PackItem? { PackItem.named(pack.itemID) }
+    private var lead: Double { PackStageFrame.lead(for: item?.rarity) }
 
     var body: some View {
         TimelineView(.animation(paused: settled)) { timeline in
-            PackStageFrame(pack: pack, item: item, tear: tear, fromRight: fromRight,
-                           t: opened.map { reduceMotion ? PackStageFrame.length : timeline.date.timeIntervalSince($0) },
+            let now = timeline.date
+            PackStageFrame(pack: pack, item: item, tear: shownTear(at: now), fromRight: fromRight,
+                           t: opened.map { reduceMotion ? lead + PackStageFrame.length : now.timeIntervalSince($0) },
+                           enter: reduceMotion ? 1 : appeared.map { min(1, now.timeIntervalSince($0) / PackStageFrame.enterLength) } ?? 0,
                            fireworks: !reduceMotion, showsOdds: showsOdds, odds: model.data.packs?.odds ?? [],
                            isUsing: item.map(model.isUsing) ?? false, left: model.data.packs?.waiting.count ?? 0,
                            onDrag: drag, onRelease: release, onOpen: openByButton,
                            onUse: { if let item { model.toggle(item) } },
                            onHear: { if let item { model.hearChime(item.id) } },
                            onOdds: { withAnimation(NonnaMotion.quick) { showsOdds.toggle() } },
-                           onNext: { model.openNextPack() }, onDone: onDone)
+                           onNext: { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { model.openNextPack() } },
+                           onDone: onDone)
         }
         .environment(\.colorScheme, .dark)
         .background {
@@ -170,11 +179,38 @@ struct PackStage: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
+        .onAppear {
+            appeared = Date()
+            run(for: PackStageFrame.enterLength)
+        }
+    }
+
+    /// Keeps the clock going for a while, then lets it rest.
+    private func run(for seconds: Double) {
+        guard !reduceMotion else { return }
+        settled = false
+        runToken += 1
+        let token = runToken
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds + 0.05))
+            if runToken == token { settled = true }
+        }
+    }
+
+    private func shownTear(at now: Date) -> Double {
+        guard let glide else { return tear }
+        let p = min(1, max(0, now.timeIntervalSince(glide.start) / glide.length))
+        if glide.to > glide.from {
+            return glide.from + (glide.to - glide.from) * (1 - pow(1 - p, 3))
+        }
+        // Falling back: a small dip past closed, then settle.
+        return glide.from * (1 - AwardRevealFrame.backOut(p))
     }
 
     /// `share` is how far across the pack the pointer has gone, negative for leftwards.
     private func drag(_ share: Double) {
-        guard opened == nil else { return }
+        guard opened == nil, glide == nil || glide!.to == 0 else { return }
+        glide = nil
         if tear < 0.02 { fromRight = share < 0 }
         let now = min(1, max(0, fromRight ? -share : share))
         // A tick under the finger every little way, on trackpads that have them.
@@ -186,53 +222,77 @@ struct PackStage: View {
     }
 
     private func release() {
-        guard opened == nil else { return }
-        if tear >= 0.6 { finishTear() } else { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { tear = 0 } }
+        guard opened == nil, glide == nil else { return }
+        if tear >= 0.6 {
+            finishTear()
+        } else if tear > 0 {
+            glide = (tear, 0, Date(), 0.4)
+            tear = 0
+            run(for: 0.4)
+        }
     }
 
     private func openByButton() {
-        guard opened == nil else { return }
+        guard opened == nil, glide == nil || glide!.to == 0 else { return }
         if reduceMotion { tear = 1; open() } else { finishTear() }
     }
 
     private func finishTear() {
+        let from = glide == nil ? tear : shownTear(at: Date())
+        let length = 0.12 + 0.2 * (1 - from)
+        glide = (from, 1, Date(), length)
+        tear = 1
+        run(for: length)
         Task { @MainActor in
-            while tear < 1, opened == nil {
-                tear = min(1, tear + 0.045)
-                try? await Task.sleep(for: .milliseconds(16))
-            }
+            try? await Task.sleep(for: .seconds(length))
             open()
         }
     }
 
     private func open() {
         guard opened == nil else { return }
+        glide = nil
         tear = 1
         opened = Date()
-        settled = false
+        run(for: lead + PackStageFrame.length)
         model.tearOpen(pack)
+        let wait = reduceMotion ? 0 : lead
         Task { @MainActor in
+            // The burst: a firmer knock than the ticks while tearing.
+            try? await Task.sleep(for: .seconds(wait))
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             if let item, item.kind == .chime, model.settings.playSounds {
                 try? await Task.sleep(for: .milliseconds(700))
                 model.hearChime(item.id)
             }
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PackStageFrame.length))
-            settled = true
         }
     }
 }
 
 /// One frame of the opening, `t` seconds after the seal tore. Nil while it's sealed.
 struct PackStageFrame: View {
+    /// From the burst to everything in place.
     static let length = 3.7
+    /// The sealed pack rising into place.
+    static let enterLength = 0.55
+
+    /// Light builds inside before the burst: a blink for common, a held breath for legendary.
+    static func lead(for rarity: AwardRarity?) -> Double {
+        switch rarity {
+        case .legendary: 0.7
+        case .epic: 0.5
+        case .rare: 0.28
+        default: 0.12
+        }
+    }
 
     let pack: Pack
     let item: PackItem?
     var tear = 0.0
     var fromRight = false
     var t: Double?
+    /// The sealed pack rising into place, 0 to 1.
+    var enter = 1.0
     var fireworks = false
     var showsOdds = false
     var odds: [(rarity: AwardRarity, share: Double)] = []
@@ -249,24 +309,38 @@ struct PackStageFrame: View {
     var onDone: () -> Void = {}
 
     private var color: Color { item?.rarity.packColor ?? .white }
-    private func step(_ from: Double, _ length: Double) -> Double { min(max(((t ?? 0) - from) / length, 0), 1) }
+    private var rarity: AwardRarity { item?.rarity ?? .common }
+    private var lead: Double { Self.lead(for: item?.rarity) }
+    /// Seconds since the burst; below zero while the light builds.
+    private var u: Double { (t ?? 0) - lead }
+    private func step(_ from: Double, _ length: Double) -> Double { min(max((u - from) / length, 0), 1) }
+    /// The light building inside, 0 to 1, up to the burst.
+    private var charge: Double { t.map { min(1, max(0, $0 / lead)) } ?? 0 }
+    /// White while tearing, so the rarity stays a surprise, turning to its colour as the light builds.
+    private var glow: Color {
+        guard t != nil else { return Color(white: 0.96) }
+        let mixed = NSColor.white.blended(withFraction: charge, of: NSColor(color)) ?? NSColor(color)
+        return Color(nsColor: mixed)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let height = min(400, max(230, proxy.size.height - 300))
             ZStack {
                 Color.black.opacity(0.92)
-                RadialGradient(colors: [color.opacity(t == nil ? 0.2 * tear : 0.3 * step(0, 0.3)), .clear],
-                               center: .center, startRadius: 0, endRadius: height)
-                if fireworks, let t, t < Self.length, let item, item.rarity >= .epic {
-                    AwardFireworks(t: t, colors: [color, .white])
+                RadialGradient(colors: [glow.opacity(t == nil ? 0.16 * tear : 0.16 + 0.14 * charge + 0.25 * (1 - step(0, 1.2)) * step(0, 0.05)), .clear],
+                               center: .center, startRadius: 0, endRadius: height * (1 + 0.25 * step(0, 0.5)))
+                if t != nil, rarity >= .rare { rays(height) }
+                if fireworks, t != nil, u >= 0, u < Self.length, rarity >= .epic {
+                    AwardFireworks(t: u, colors: [color, .white])
                 }
+                if t != nil, u >= 0, u < 1 { burst(height) }
                 VStack(spacing: 0) {
                     Spacer(minLength: 12)
                     Text(pack.reason.title)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.6))
-                        .opacity(1 - step(0, 0.25))
+                        .opacity(enter * (1 - charge))
                         .padding(.bottom, 18)
                     ZStack {
                         // Behind the pack, so it comes up out of it as the pack drops away.
@@ -303,10 +377,16 @@ struct PackStageFrame: View {
 
     private func sealed(_ height: CGFloat) -> some View {
         let fall = step(0.2, 0.65)
-        return PackArt(tear: tear, fromRight: fromRight, glow: color, away: step(0, 0.45))
+        // Building up: a tremble that grows, stronger for rarer packs, and a slight swell.
+        let amount: [CGFloat] = [0, 0.006, 0.01, 0.014]
+        let tremble = amount[rarity.rawValue] * height * CGFloat(charge * charge) * (u < 0 ? 1 : 0)
+        let shake = tremble * CGFloat(sin((t ?? 0) * 70))
+        let rise = AwardRevealFrame.backOut(enter)
+        return PackArt(tear: tear, fromRight: fromRight, glow: glow, away: step(0, 0.45))
             .frame(height: height)
-            .offset(y: height * 1.15 * fall * fall)
-            .opacity(1 - step(0.55, 0.3))
+            .scaleEffect((0.94 + 0.06 * rise) * (1 + 0.035 * charge * (u < 0 ? 1 : 1 - step(0, 0.2))))
+            .offset(x: shake, y: height * 1.15 * fall * fall + 50 * (1 - rise))
+            .opacity(min(1, enter * 3) * (1 - step(0.55, 0.3)))
             .allowsHitTesting(t == nil)
             .accessibilityElement()
             .accessibilityLabel("Sealed pack")
@@ -314,12 +394,70 @@ struct PackStageFrame: View {
     }
 
     private func found(_ item: PackItem, _ height: CGFloat) -> some View {
-        let rise = step(0.2, 0.7)
+        let rise = step(0.15, 0.7)
+        let side = height * 0.62
         return PackItemArt(item: item)
-            .frame(width: height * 0.62, height: height * 0.62)
+            .frame(width: side, height: side)
+            .overlay {
+                // A glint across it once it lands, for epic and legendary.
+                if rarity >= .epic, u > 0.85, u < 1.6 {
+                    let p = step(0.85, 0.6)
+                    LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: side * 0.35)
+                        .rotationEffect(.degrees(20))
+                        .offset(x: side * (-0.9 + 1.8 * p))
+                        .blendMode(.plusLighter)
+                        .mask(PackItemArt(item: item).frame(width: side, height: side))
+                        .allowsHitTesting(false)
+                }
+            }
             .scaleEffect(0.3 + 0.7 * AwardRevealFrame.backOut(rise))
+            .rotationEffect(.degrees(-7 * (1 - rise)))
             .offset(y: height * 0.24 * (1 - rise))
             .opacity(min(1, rise * 4))
+            .shadow(color: color.opacity(0.45 * rise), radius: 24)
+    }
+
+    /// The moment it opens: a bright bloom and a ring of the rarity's colour running outwards.
+    private func burst(_ height: CGFloat) -> some View {
+        let p = step(0, 0.7), fade = 1 - step(0, 0.35)
+        let strength = [0.35, 0.5, 0.65, 0.8][rarity.rawValue]
+        return ZStack {
+            RadialGradient(colors: [.white.opacity(strength * fade * fade), color.opacity(0.5 * strength * fade), .clear],
+                           center: .center, startRadius: 0, endRadius: height * 0.9)
+            ForEach(0..<(rarity >= .epic ? 2 : 1), id: \.self) { ring in
+                let q = step(Double(ring) * 0.1, 0.7)
+                let eased = 1 - pow(1 - q, 3)
+                Circle()
+                    .stroke(color.opacity(0.85 * (1 - q)), lineWidth: max(0.5, 7 * (1 - q)))
+                    .frame(width: height * (0.8 + 1.0 * eased), height: height * (0.8 + 1.0 * eased))
+            }
+        }
+        .blendMode(.plusLighter)
+        .allowsHitTesting(false)
+    }
+
+    /// Soft beams turning slowly behind a rare or better find. They stop where they are
+    /// once the opening has played, so nothing keeps moving.
+    private func rays(_ height: CGFloat) -> some View {
+        let shown = step(0.1, 0.6) * [0, 0.16, 0.22, 0.3][rarity.rawValue]
+        let turn = min(u, Self.length) * 9
+        return Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let reach = height * 1.1
+            for i in 0..<12 {
+                let angle = (Double(i) / 12 * 360 + turn) * .pi / 180, spread = 0.09
+                var beam = Path()
+                beam.move(to: center)
+                beam.addLine(to: CGPoint(x: center.x + reach * cos(angle - spread), y: center.y + reach * sin(angle - spread)))
+                beam.addLine(to: CGPoint(x: center.x + reach * cos(angle + spread), y: center.y + reach * sin(angle + spread)))
+                beam.closeSubpath()
+                context.fill(beam, with: .radialGradient(Gradient(colors: [color.opacity(shown), .clear]),
+                                                         center: center, startRadius: 0, endRadius: reach))
+            }
+        }
+        .blendMode(.plusLighter)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder private var words: some View {
@@ -348,8 +486,9 @@ struct PackStageFrame: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(color)
             }
-            .opacity(step(0.8, 0.4))
-            .offset(y: 10 * (1 - step(0.8, 0.4)))
+            .opacity(step(0.75, 0.4))
+            .offset(y: 10 * (1 - step(0.75, 0.4)))
+            .scaleEffect(0.96 + 0.04 * step(0.75, 0.4))
         }
     }
 
@@ -371,7 +510,7 @@ struct PackStageFrame: View {
             }
         }
         .controlSize(.large)
-        .opacity(t == nil ? 1 : step(1, 0.4))
+        .opacity(t == nil ? min(1, enter * 2) : step(1, 0.4))
     }
 }
 
