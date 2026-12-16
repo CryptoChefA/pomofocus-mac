@@ -11,7 +11,7 @@ private func check(_ condition: @autoclosure () -> Bool, _ message: String) {
 func ratio(_ a: String, _ b: String) -> Double { RGB(hex: a).contrast(with: RGB(hex: b)) }
 
 let presets = ThemeChoice.allCases.compactMap { choice in choice.palette.map { (choice.title, $0) } }
-check(presets.count == 13, "thirteen fixed presets")
+check(presets.count == 14, "fourteen fixed presets")
 for (name, p) in presets {
     check(ratio(p.ink, p.background) >= 12, "\(name): body text is crisp (\(ratio(p.ink, p.background)))")
     check(ratio(p.ink, p.paper) >= 10, "\(name): text on cards is crisp")
@@ -22,6 +22,13 @@ for (name, p) in presets {
 check(ratio(ThemePalette.layla.rest, ThemePalette.layla.background) >= 3.0, "Layla: break pink reads on the background")
 check(RGB(hex: ThemePalette.layla.rest).luminance < RGB(hex: ThemePalette.layla.accent).luminance, "Layla: breaks are a darker pink than focus")
 check(!ThemePalette.layla.isDark && !ThemePalette.ivory.isDark && !ThemePalette.sakura.isDark && ThemePalette.obsidian.isDark, "light and dark presets are flagged correctly")
+
+let rings = ThemePalette.rings
+for (colour, part) in [(rings.accent, "focus"), (rings.rest, "break"), (rings.longRest, "long break")] {
+    check(ratio(rings.onAccent, colour) >= 4.5, "Rings: labels read on the \(part) colour (\(ratio(rings.onAccent, colour)))")
+    check(ratio(colour, rings.raised) >= 4.5, "Rings: the \(part) colour reads as text on panels (\(ratio(colour, rings.raised)))")
+}
+check(ratio(rings.secondaryInk, rings.raised) >= 4.5, "Rings: secondary text reads on panels")
 
 // Match system follows macOS.
 check(ThemeChoice.resolve("system", custom: CustomThemeSpec(), systemIsDark: true) == .obsidian, "system dark → Obsidian")

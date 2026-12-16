@@ -198,22 +198,30 @@ extension View {
     func foldRow(_ index: Int) -> some View { modifier(FoldRow(index: index)) }
 }
 
-/// A section heading that folds its card: a soft wash on hover and a slight give when pressed.
+/// A section heading that folds its card: a soft wash on hover, a slight give when pressed.
+/// It brings the card's padding with it, for a NonnaCard(padding: 0), so a click anywhere on a
+/// closed card opens it. (Padding the card and reaching over it doesn't work: a button takes no
+/// clicks outside its own size.)
 struct FoldHeaderStyle: ButtonStyle {
+    let open: Bool
+    /// The padding of the card around the heading.
+    var inset: CGFloat = 22
+    static let belowWhenOpen: CGFloat = 8
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(NonnaTheme.ink.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0)))
-            .padding(.horizontal, -8)
-            .padding(.vertical, -6)
             .scaleEffect(configuration.isPressed ? 0.99 : 1)
+            .padding(.horizontal, inset)
+            .padding(.top, inset)
+            // Open, the button stops just short of the first row.
+            .padding(.bottom, open ? Self.belowWhenOpen : inset)
+            .background(Rectangle()
+                .fill(NonnaTheme.ink.opacity(configuration.isPressed ? 0.07 : hovering ? 0.035 : 0)))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
             .animation(NonnaMotion.quick, value: configuration.isPressed)
             .animation(NonnaMotion.quick, value: hovering)
-            .onHover { hovering = $0 }
     }
 }
 
@@ -254,6 +262,8 @@ struct NonnaBackground: View {
     var body: some View {
         ZStack {
             NonnaTheme.cream
+            // Rings is true black, with no glow over it.
+            if !RingValues.isOn {
             ZStack {
                 RadialGradient(
                     colors: [NonnaTheme.terracotta.opacity(0.055), .clear],
@@ -276,6 +286,7 @@ struct NonnaBackground: View {
             // Window-sized gradients are shaded on the graphics chip. Drawn on the CPU they
             // were the single biggest cost of a theme change.
             .drawingGroup()
+            }
             switch ThemeManager.shared.themeID {
             case ThemeChoice.sakura.rawValue: SakuraBlossoms()
             case ThemeChoice.autumn.rawValue: AutumnScene()

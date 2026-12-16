@@ -14,6 +14,11 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.7", [
+            Item(icon: "circle.circle", title: "New theme: Rings", detail: "Three rings on black. The outside ring is the block on the timer, the middle one is today's goal, and the inside one counts blocks toward a long rest. The menu bar panel has them too. Pick it in Settings under Appearance."),
+            Item(icon: "arrow.up.right", title: "Arrows on the big tiles too", detail: "Peak hours, Daily focus, Hours by week, Consistency, the insight charts and the rest of the data tiles now have an arrow in the corner that opens more detail. The arrows are larger and easier to see."),
+            Item(icon: "cursorarrow.click", title: "Click anywhere to open a section", detail: "House rules, Break menu and the Settings sections open from anywhere on the card, edges included."),
+        ]),
         ("0.28.6", [
             Item(icon: "gift", title: "A better pack opening", detail: "The pack rises into place and the tear follows your pointer smoothly, finishing or falling back on its own when you let go. Light builds inside, white at first so the rarity stays a surprise, then it bursts in the rarity's colour. Rarer packs hold the moment longer, with beams and a glint across what you found. Next pack moves straight on to the next one."),
         ]),

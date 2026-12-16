@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Picker
 
-/// The grid of looks in Settings: four up front, the rest under More themes. Picking one restyles
+/// The grid of looks in Settings: five up front, the rest under More themes. Picking one restyles
 /// the whole app immediately, with a soft crossfade.
 struct ThemePicker: View {
     @Environment(AppModel.self) private var model
@@ -17,9 +17,9 @@ struct ThemePicker: View {
     @State private var codeMessage: (ok: Bool, text: String)?
     @State private var showsMore = false
 
-    /// Four looks up front (and yours, if it's another); the rest under More themes.
+    /// Five looks up front (and yours, if it's another); the rest under More themes.
     private var featured: [ThemeChoice] {
-        FeaturedThemes.choices + (selected.map { FeaturedThemes.choices.contains($0) ? [] : [$0] } ?? [])
+        FeaturedThemes.inPicker + (selected.map { FeaturedThemes.inPicker.contains($0) ? [] : [$0] } ?? [])
     }
 
     var body: some View {
@@ -291,7 +291,7 @@ struct ThemeSwatchButton: View {
                         .padding(7)
                 }
         default:
-            ThemeMiniPreview(theme: ResolvedTheme(choice.palette ?? .obsidian))
+            ThemeMiniPreview(theme: ResolvedTheme(choice.palette ?? .obsidian), rings: choice == .rings)
         }
     }
 }
@@ -299,6 +299,8 @@ struct ThemeSwatchButton: View {
 /// A tiny picture of the app in a given palette: sidebar, card, dial, button.
 struct ThemeMiniPreview: View {
     let theme: ResolvedTheme
+    /// Draws the Rings theme's dial in place of the usual one.
+    var rings = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -314,17 +316,23 @@ struct ThemeMiniPreview: View {
                 }
             ZStack {
                 theme.background
-                RadialGradient(colors: [theme.accent.opacity(0.18), .clear], center: .topTrailing, startRadius: 2, endRadius: 90)
+                if !rings {
+                    RadialGradient(colors: [theme.accent.opacity(0.18), .clear], center: .topTrailing, startRadius: 2, endRadius: 90)
+                }
                 HStack(spacing: 10) {
                     ZStack {
-                        Circle().fill(theme.raised)
-                        Circle().stroke(theme.line, lineWidth: 1)
-                        Circle()
-                            .trim(from: 0, to: 0.62)
-                            .stroke(theme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .padding(1)
-                        Circle().fill(theme.accent.opacity(0.22)).padding(9)
+                        if rings {
+                            RingStack(values: RingValues(block: 0.8, goal: 0.62, rounds: 0.75), outer: 19.5, width: 5, gap: 1)
+                        } else {
+                            Circle().fill(theme.raised)
+                            Circle().stroke(theme.line, lineWidth: 1)
+                            Circle()
+                                .trim(from: 0, to: 0.62)
+                                .stroke(theme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .padding(1)
+                            Circle().fill(theme.accent.opacity(0.22)).padding(9)
+                        }
                     }
                     .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 5) {
@@ -472,6 +480,10 @@ struct AppearanceSettingsCard: View {
                 LondonWeatherSettings()
                     .transition(.opacity)
             }
+            if RingValues.isOn {
+                RingsLegend()
+                    .transition(.opacity)
+            }
         }
     }
 }
@@ -537,9 +549,10 @@ private struct LondonWeatherSettings: View {
 
 // MARK: - Themes tip
 
-/// The four looks offered first: in the tip on Focus and at the top of the picker.
+/// The looks offered first: four in the tip on Focus, and Rings with them at the top of the picker.
 enum FeaturedThemes {
     static let choices: [ThemeChoice] = [.system, .blackIce, .london, .layla]
+    static let inPicker: [ThemeChoice] = [.system, .rings, .blackIce, .london, .layla]
 }
 
 /// A one-time tip on the Focus screen once you've finished a block.

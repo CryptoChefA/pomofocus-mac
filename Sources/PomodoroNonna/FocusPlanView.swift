@@ -1127,8 +1127,8 @@ private struct CollapsibleCard<Content: View>: View {
     }
 
     var body: some View {
-        NonnaCard {
-            VStack(alignment: .leading, spacing: 14) {
+        NonnaCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 Button {
                     opening = !open
                     withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { open.toggle() }
@@ -1147,18 +1147,19 @@ private struct CollapsibleCard<Content: View>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(FoldHeaderStyle())
+                .buttonStyle(FoldHeaderStyle(open: open))
                 .help(open ? "Collapse" : "Expand")
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
 
                 if open {
                     content
                         .environment(\.foldOpening, opening)
+                        .padding(.top, 14 - FoldHeaderStyle.belowWhenOpen)
+                        .padding([.horizontal, .bottom], 22)
                         .transition(.fold(reduceMotion: reduceMotion))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .clipped()
         }
     }
 }

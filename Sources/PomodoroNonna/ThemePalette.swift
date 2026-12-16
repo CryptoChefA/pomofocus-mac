@@ -84,7 +84,7 @@ struct SharedTheme: Codable, Identifiable, Equatable, Sendable {
 
 /// The ready-made looks, plus "match system" and "custom".
 enum ThemeChoice: String, CaseIterable, Identifiable, Sendable {
-    case system, obsidian, ivory, midnight, forest, ember, sakura, layla, ecrin, piano, bespoke, autumn, blackIce, london, custom
+    case system, obsidian, ivory, midnight, forest, ember, sakura, layla, ecrin, piano, bespoke, autumn, blackIce, london, rings, custom
 
     var id: String { rawValue }
 
@@ -104,6 +104,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable, Sendable {
         case .autumn: "Autumn"
         case .blackIce: "Black Ice"
         case .london: "London"
+        case .rings: "Rings"
         case .custom: "Custom"
         }
     }
@@ -124,6 +125,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable, Sendable {
         case .autumn: "Limited edition: falling leaves"
         case .blackIce: "Black and ice blue, with snow"
         case .london: "Westminster at night, rain on the Thames"
+        case .rings: "Three rings on black"
         case .custom: "Build your own"
         }
     }
@@ -153,6 +155,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable, Sendable {
         case .autumn: .autumn
         case .blackIce: .blackIce
         case .london: .london
+        case .rings: .rings
         case .system, .custom: nil
         }
     }
@@ -236,6 +239,14 @@ extension ThemePalette {
         isDark: true, background: "07080B", paper: "0E1015", raised: "161920", sunken: "050609",
         ink: "F3EEE6", secondaryInk: "9C958C", line: "23262D", strongLine: "343841",
         accent: "E8B872", accentHighlight: "F6D7A6", onAccent: "0B0906", rest: "8FA7E8", longRest: "C9927A")
+
+    /// Rings: true black with white text and a dial of three thick rings, pink for focus, lime
+    /// for breaks and blue for long breaks. Labels on those colours are near-black, which
+    /// reads far better on them than white.
+    static let rings = ThemePalette(
+        isDark: true, background: "000000", paper: "0D0D0F", raised: "1A1A1D", sunken: "050506",
+        ink: "F7F7F8", secondaryInk: "9A9AA1", line: "27272B", strongLine: "3B3B40",
+        accent: "FF4274", accentHighlight: "FF8DAE", onAccent: "12020A", rest: "A3EC1F", longRest: "2FD9EE")
 
     /// Piano, after a dress watch: an ivory dial, black Roman numerals and a railway minute
     /// track, with hands in blued steel; black-key graphite for breaks.

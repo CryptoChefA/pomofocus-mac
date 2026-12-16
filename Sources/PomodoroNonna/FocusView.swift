@@ -338,7 +338,8 @@ struct FocusView: View {
                                 accent: NonnaTheme.accent(for: preview),
                                 isActive: false,
                                 isPaused: false,
-                                reduceMotion: reduceMotion
+                                reduceMotion: reduceMotion,
+                                rings: RingValues.isOn ? model.ringValues(block: 0, elapsed: elapsed(at: Date())) : nil
                             )
                             .transition(.opacity)
                         } else {
@@ -348,7 +349,8 @@ struct FocusView: View {
                                     accent: accent,
                                     isActive: model.status != .idle,
                                     isPaused: model.status == .paused,
-                                    reduceMotion: reduceMotion
+                                    reduceMotion: reduceMotion,
+                                    rings: RingValues.isOn ? rings(at: context.date) : nil
                                 )
                             }
                             .overlay {
@@ -412,6 +414,15 @@ struct FocusView: View {
 
         let elapsed = model.activityIntervals.reduce(0.0) { $0 + $1.duration(through: date) }
         return min(1, max(0, elapsed / Double(model.plannedSeconds)))
+    }
+
+    private func elapsed(at date: Date) -> Double {
+        model.activityIntervals.reduce(0.0) { $0 + $1.duration(through: date) }
+    }
+
+    /// The Rings dial starts empty and fills, where the usual one shows the planned minutes.
+    private func rings(at date: Date) -> RingValues {
+        model.ringValues(block: model.status == .idle ? 0 : smoothDialFraction(at: date), elapsed: elapsed(at: date))
     }
 
     private var timerControlState: String {
@@ -591,10 +602,20 @@ private struct PremiumTimerDial: View {
     let isActive: Bool
     let isPaused: Bool
     let reduceMotion: Bool
+    /// Set in the Rings theme, which has a dial of its own.
+    var rings: RingValues?
 
     private var clampedProgress: Double { min(1, max(0, progress)) }
 
     var body: some View {
+        if let rings {
+            RingsDial(values: rings, isActive: isActive)
+        } else {
+            dial
+        }
+    }
+
+    private var dial: some View {
         ZStack {
             // The face and bezel never change, so they are separate views with no inputs:
             // SwiftUI reuses them as-is and only the moving layers are rebuilt each frame.

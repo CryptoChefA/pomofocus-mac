@@ -1,0 +1,181 @@
+import SwiftUI
+
+/// What the Rings theme's dial shows, each from 0 to 1.
+struct RingValues: Equatable {
+    /// Outer, pink: the block or break on the timer.
+    var block: Double
+    /// Middle, green: focus today against the daily goal.
+    var goal: Double
+    /// Inner, blue: focus blocks done toward the next long rest.
+    var rounds: Double
+
+    @MainActor static var isOn: Bool { ThemeManager.shared.themeID == ThemeChoice.rings.rawValue }
+
+    static let outerColors = (Color(hex: "E3063C"), Color(hex: "FF4D94"))
+    static let middleColors = (Color(hex: "58CC02"), Color(hex: "C6FF2E"))
+    static let innerColors = (Color(hex: "00A6E8"), Color(hex: "2DF7DA"))
+    static let hand = Color(hex: "FF9F1C")
+}
+
+extension AppModel {
+    /// The three rings. `block` is how far the timer is, and `elapsed` the seconds in it,
+    /// both read by the caller so this never makes a view redraw every second.
+    func ringValues(block: Double, elapsed: Double) -> RingValues {
+        let runsFocus = phase == .focus && status != .idle
+        let goal = Double(max(1, settings.dailyGoalMinutes * 60))
+        let today = Double(todayRecordedFocusSeconds) + (runsFocus ? elapsed : 0)
+        let every = max(1, settings.longBreakEvery)
+        let done = completedFocusCycleCount % every
+        // After the last block the ring stays full until the next one starts.
+        let rounds = runsFocus ? Double(done) + min(1, block) : Double(completedFocusCycleCount > 0 && done == 0 ? every : done)
+        return RingValues(block: min(1, max(0, block)), goal: min(1, today / goal), rounds: min(1, rounds / Double(every)))
+    }
+}
+
+/// One thick ring: a dim track and a round-capped sweep that brightens toward its end.
+private struct RingSweep: View, @preconcurrency Animatable {
+    var progress: Double
+    let radius: CGFloat
+    let width: CGFloat
+    let colors: (Color, Color)
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let turn = min(1, max(0, progress))
+        ZStack {
+            if turn > 0.0005 {
+                Circle()
+                    .trim(from: 0, to: turn)
+                    .stroke(AngularGradient(colors: [colors.0, colors.1], center: .center,
+                                            startAngle: .zero, endAngle: .degrees(360 * turn)),
+                            style: StrokeStyle(lineWidth: width, lineCap: turn > 0.97 ? .butt : .round))
+                    .rotationEffect(.degrees(-90))
+                // Near a full turn the end lies over the start, with a little shade under it.
+                if turn > 0.97 {
+                    Circle().fill(colors.0).frame(width: width, height: width).offset(y: -radius)
+                        .opacity(turn < 1 ? 1 : 0)
+                    Circle().fill(colors.1)
+                        .frame(width: width, height: width)
+                        .shadow(color: .black.opacity(0.45), radius: width * 0.16, x: width * 0.14)
+                        // Only the half ahead of the end, so no edge shows on the ring behind it.
+                        .mask { Rectangle().frame(width: width * 2, height: width).offset(x: width - 0.5) }
+                        .offset(y: -radius)
+                        .rotationEffect(.degrees(360 * turn))
+                }
+            }
+        }
+        .frame(width: radius * 2, height: radius * 2)
+    }
+}
+
+/// The three rings, nested. `outer` is the radius to the middle of the outer ring's band.
+struct RingStack: View {
+    let values: RingValues
+    let outer: CGFloat
+    let width: CGFloat
+    let gap: CGFloat
+
+    var body: some View {
+        let step = width + gap
+        ZStack {
+            RingTracks(outer: outer, width: width, gap: gap).equatable()
+            RingSweep(progress: values.block, radius: outer, width: width, colors: RingValues.outerColors)
+            RingSweep(progress: values.goal, radius: outer - step, width: width, colors: RingValues.middleColors)
+            RingSweep(progress: values.rounds, radius: outer - 2 * step, width: width, colors: RingValues.innerColors)
+        }
+    }
+}
+
+private struct RingTracks: View, Equatable {
+    let outer: CGFloat
+    let width: CGFloat
+    let gap: CGFloat
+
+    var body: some View {
+        ZStack {
+            track(outer, RingValues.outerColors.0)
+            track(outer - width - gap, RingValues.middleColors.0)
+            track(outer - 2 * (width + gap), RingValues.innerColors.0)
+        }
+    }
+
+    private func track(_ radius: CGFloat, _ color: Color) -> some View {
+        Circle().stroke(color.opacity(0.2), lineWidth: width).frame(width: radius * 2, height: radius * 2)
+    }
+}
+
+/// The timer's dial in the Rings theme, drawn in the same 300 pt square as the usual one.
+struct RingsDial: View {
+    let values: RingValues
+    let isActive: Bool
+
+    var body: some View {
+        ZStack {
+            // Never changes, so SwiftUI keeps it as it is between frames.
+            RingsDialFace()
+            RingStack(values: values, outer: 111, width: 22, gap: 3)
+                .opacity(isActive ? 1 : 0.85)
+            // The hand follows the outer ring.
+            ZStack {
+                Capsule().fill(RingValues.hand).frame(width: 2, height: 142).offset(y: -71)
+                Capsule().fill(RingValues.hand).frame(width: 3.5, height: 24).offset(y: 12)
+            }
+            .shadow(color: .black.opacity(0.55), radius: 2)
+            .rotationEffect(.degrees(360 * values.block))
+            Circle().fill(.black).frame(width: 13, height: 13)
+                .overlay { Circle().stroke(RingValues.hand, lineWidth: 3) }
+        }
+        .frame(width: 300, height: 300)
+        .drawingGroup()
+        .help("Outside: this block. Middle: today's goal. Inside: blocks to a long rest.")
+        .accessibilityElement()
+        .accessibilityLabel("Rings")
+        .accessibilityValue("This block \(percent(values.block)), today's goal \(percent(values.goal)), blocks to a long rest \(percent(values.rounds))")
+    }
+
+    private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) percent" }
+}
+
+/// The grey band around the rings with its white marks.
+private struct RingsDialFace: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(.black).padding(2)
+            Circle().stroke(Color(hex: "2A2A2D"), lineWidth: 21).frame(width: 273, height: 273)
+            DialTicks(radius: 136.5, major: false, majorSize: CGSize(width: 2, height: 15), minorSize: CGSize(width: 0.8, height: 5))
+                .fill(.white.opacity(0.3))
+            DialTicks(radius: 136.5, major: true, majorSize: CGSize(width: 2, height: 15), minorSize: CGSize(width: 0.8, height: 5))
+                .fill(.white.opacity(0.95))
+        }
+    }
+}
+
+/// What each ring means, shown in Settings while the theme is on.
+struct RingsLegend: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("What the rings show")
+                .font(.system(size: 13, weight: .semibold))
+            row(RingValues.outerColors.1, "Outside", "The block or break on the timer")
+            row(RingValues.middleColors.1, "Middle", "Focus today against your daily goal")
+            row(RingValues.innerColors.1, "Inside", "Blocks done toward a long rest")
+        }
+        .padding(16)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(NonnaTheme.sunken.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(NonnaTheme.line, lineWidth: 0.8) }
+    }
+
+    private func row(_ color: Color, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 8) {
+            Circle().stroke(color, lineWidth: 3).frame(width: 10, height: 10)
+            Text(title).font(.system(size: 12, weight: .medium)).frame(width: 54, alignment: .leading)
+            Text(detail).font(.system(size: 12)).foregroundStyle(NonnaTheme.secondaryInk)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

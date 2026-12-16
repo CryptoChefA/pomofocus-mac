@@ -177,6 +177,7 @@ private struct TrendsCard: View {
 
 private struct RhythmCard: View {
     @Environment(\.compactLayout) private var compact
+    @Environment(\.cardChrome) private var chrome
     let insights: InsightsSnapshot
     @State private var hoveredHour: String?
     @State private var hoveredWeekday: String?
@@ -190,6 +191,8 @@ private struct RhythmCard: View {
                     Text(peakSummary)
                         .font(.system(size: 11))
                         .foregroundStyle(NonnaTheme.secondaryInk)
+                        // A Progress widget has its arrow in this corner.
+                        .padding(.trailing, chrome ? 0 : 28)
                 }
 
                 AdaptiveColumns(compact, spacing: 22) {

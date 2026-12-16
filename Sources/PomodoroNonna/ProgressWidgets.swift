@@ -1138,6 +1138,40 @@ private struct WidgetPanelItem: View {
 
 // MARK: - Widgets
 
+/// The arrow in a tile's corner that says there's more behind it.
+private struct CornerArrow: View {
+    let hovering: Bool
+
+    var body: some View {
+        Image(systemName: "arrow.up.right")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(NonnaTheme.ink.opacity(hovering ? 1 : 0.75))
+            .frame(width: 21, height: 21)
+            .background(Circle().fill(NonnaTheme.ink.opacity(hovering ? 0.18 : 0.09)))
+            .offset(x: hovering ? 1 : 0, y: hovering ? -1 : 0)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The same arrow as a button, for cards whose charts take clicks themselves.
+private struct CornerArrowButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            CornerArrow(hovering: hovering)
+                .padding(6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in withAnimation(NonnaMotion.quick) { hovering = inside } }
+        .help("See more")
+        .accessibilityLabel("See more about \(title)")
+    }
+}
+
 struct StatWidgetView: View {
     @Environment(AppModel.self) private var model
     let kind: StatWidget
@@ -1149,11 +1183,23 @@ struct StatWidgetView: View {
 
     /// Tiles that aren't buttons themselves but open a detail view when clicked.
     private var link: DashboardMetric? {
-        guard size != .extraLarge else { return nil }
+        guard !kind.isFullCard(at: size) else { return nil }
         switch kind {
-        case .today, .thisWeek: return .focus
-        case .dailyFocus, .hoursByWeek: return size == .medium ? .focus : nil
-        case .peakHours: return .rhythm
+        case .today, .thisWeek, .dailyFocus, .hoursByWeek, .timeByList, .peakHours, .averages, .records: return .focus
+        default: return nil
+        }
+    }
+
+    /// What a full card's corner arrow opens. Its chart is hovered and clicked, so only the
+    /// arrow is the button. The focus score card is a button of its own.
+    private var cardLink: DashboardMetric? {
+        guard kind.isFullCard(at: size) else { return nil }
+        switch kind {
+        case .dailyFocus, .hoursByWeek, .timeByList, .peakHours, .trends: return .focus
+        case .consistency: return .daysUsed
+        case .rhythm: return .rhythm
+        case .quality: return .completed
+        case .breaks: return .breakTime
         default: return nil
         }
     }
@@ -1164,6 +1210,7 @@ struct StatWidgetView: View {
         switch kind {
         case .streak, .focusTotal, .completed, .daysUsed, .breakTime, .breakOvertime: return true
         case .focusScore: return size != .extraLarge
+        case .rank: return model.settings.showsRanks
         default: return false
         }
     }
@@ -1174,6 +1221,12 @@ struct StatWidgetView: View {
                 Button { onMetric(link) } label: { tile.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .help("Click for details")
+            } else if let cardLink {
+                tile.overlay(alignment: .topTrailing) {
+                    CornerArrowButton(title: kind.title) { onMetric(cardLink) }
+                        .padding(.top, 14)
+                        .padding(.trailing, 13)
+                }
             } else {
                 tile
             }
@@ -1208,7 +1261,11 @@ struct StatWidgetView: View {
             case .averages: averages
             case .records: records
             case .countdowns: CountdownCard(size: size)
-            case .rank: RankCard(isWide: size != .small)
+            case .rank:
+                RankCard(isWide: size != .small)
+                    .overlay(alignment: .topTrailing) {
+                        if opensDetail { CornerArrow(hovering: hovering).padding(14).allowsHitTesting(false) }
+                    }
             }
         }
     }
@@ -1240,14 +1297,8 @@ struct StatWidgetView: View {
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
             if opensDetail {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(hovering ? NonnaTheme.ink : NonnaTheme.secondaryInk.opacity(0.7))
-                    .frame(width: 17, height: 17)
-                    .background(Circle().fill(NonnaTheme.ink.opacity(hovering ? 0.1 : 0.05)))
-                    .padding(.vertical, -2)
-                    .offset(x: hovering ? 1 : 0, y: hovering ? -1 : 0)
-                    .accessibilityHidden(true)
+                CornerArrow(hovering: hovering)
+                    .padding(.vertical, -4)
             }
         }
     }

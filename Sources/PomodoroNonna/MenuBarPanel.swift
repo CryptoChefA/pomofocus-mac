@@ -111,34 +111,41 @@ struct MenuBarTimerView: View {
 
     private var dial: some View {
         ZStack {
-            // Static face and bezel: views with no inputs, so they are never rebuilt.
-            MiniDialFace()
+            if RingValues.isOn {
+                MiniRingsFace()
+                RingStack(values: model.ringValues(block: ringProgress, elapsed: Double(liveElapsed)), outer: 85, width: 5.5, gap: 1.5)
+                    .animation(reduceMotion ? nil : NonnaMotion.settle, value: ringStage)
+                    .animation(reduceMotion || !ringGlides ? nil : .linear(duration: 1), value: ringProgress)
+            } else {
+                // Static face and bezel: views with no inputs, so they are never rebuilt.
+                MiniDialFace()
 
-            Circle()
-                .trim(from: 0, to: ringProgress)
-                .stroke(
-                    AngularGradient(
-                        colors: [accent.opacity(0.35), accent],
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(360 * max(0.001, ringProgress))
-                    ),
-                    style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .padding(2)
-                .shadow(color: accent.opacity(0.38), radius: 7)
-                // Transaction order matters: the inner modifier wins, so phase changes
-                // always settle smoothly, while the per-second glide only runs when the
-                // ring moves far enough each second for a step to be visible.
-                .animation(reduceMotion ? nil : NonnaMotion.settle, value: ringStage)
-                .animation(reduceMotion || !ringGlides ? nil : .linear(duration: 1), value: ringProgress)
+                Circle()
+                    .trim(from: 0, to: ringProgress)
+                    .stroke(
+                        AngularGradient(
+                            colors: [accent.opacity(0.35), accent],
+                            center: .center,
+                            startAngle: .degrees(0),
+                            endAngle: .degrees(360 * max(0.001, ringProgress))
+                        ),
+                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .padding(2)
+                    .shadow(color: accent.opacity(0.38), radius: 7)
+                    // Transaction order matters: the inner modifier wins, so phase changes
+                    // always settle smoothly, while the per-second glide only runs when the
+                    // ring moves far enough each second for a step to be visible.
+                    .animation(reduceMotion ? nil : NonnaMotion.settle, value: ringStage)
+                    .animation(reduceMotion || !ringGlides ? nil : .linear(duration: 1), value: ringProgress)
 
-            Circle()
-                .trim(from: 0.08, to: 0.39)
-                .stroke(.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-                .rotationEffect(.degrees(-78))
-                .padding(7)
+                Circle()
+                    .trim(from: 0.08, to: 0.39)
+                    .stroke(.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                    .rotationEffect(.degrees(-78))
+                    .padding(7)
+            }
 
             VStack(spacing: 5) {
                 if model.isBreathing {
@@ -464,6 +471,11 @@ struct MenuBarTimerView: View {
             )
         }
     }
+}
+
+/// The Rings theme's small dial: plain black behind the three rings.
+private struct MiniRingsFace: View {
+    var body: some View { Circle().fill(.black) }
 }
 
 private struct MiniDialFace: View {

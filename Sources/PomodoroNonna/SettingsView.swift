@@ -585,8 +585,8 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        NonnaCard {
-            VStack(alignment: .leading, spacing: 17) {
+        NonnaCard(padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 Button {
                     withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { open.toggle() }
                 } label: {
@@ -608,16 +608,21 @@ struct SettingsCard<Content: View>: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(FoldHeaderStyle())
+                .buttonStyle(FoldHeaderStyle(open: open))
                 .help(open ? "Collapse" : "Expand")
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
 
                 if open {
                     Divider().overlay(NonnaTheme.line)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 17 - FoldHeaderStyle.belowWhenOpen)
                         .transition(.opacity)
                     // Opening, the settings ease down into place; closing, they fade quickly
                     // while the card folds up around them.
-                    content
+                    // One stack, so the space between several settings stays as it was.
+                    VStack(alignment: .leading, spacing: 17) { content }
+                        .padding(.top, 17)
+                        .padding([.horizontal, .bottom], 22)
                         .transition(.fold(reduceMotion: reduceMotion))
                 }
             }
