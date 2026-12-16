@@ -2330,9 +2330,12 @@ extension AppModel {
     /// Seconds focused here since joining a group, for its shared goal.
     func focusSeconds(since joined: Date) -> Int {
         let now = Date()
-        let finished = data.sessions.filter { $0.endedAt > joined }.map { (endedAt: $0.endedAt, focused: $0.focusedSeconds) }
-        let running = phase == .focus && !isBreathing && status != .idle ? elapsedSeconds : nil
-        return GroupGoal.focusSeconds(since: joined, now: now, finished: finished, runningFocus: running)
+        var blocks = data.sessions.filter { $0.endedAt > joined }
+            .map { GroupGoal.Block(endedAt: $0.endedAt, focused: $0.focusedSeconds, intervals: $0.activeIntervals) }
+        if phase == .focus, !isBreathing, status != .idle {
+            blocks.append(GroupGoal.Block(endedAt: now, focused: elapsedSeconds, intervals: activityIntervals))
+        }
+        return GroupGoal.focusSeconds(since: joined, blocks: blocks)
     }
 
     /// This Mac's timer as a friend following a group sees it.

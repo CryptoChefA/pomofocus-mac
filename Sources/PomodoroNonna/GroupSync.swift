@@ -79,18 +79,49 @@ enum GroupGoal {
         return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
     }
 
-    /// Seconds focused since joining a group: blocks that ended since then, and the one running
-    /// now, each counted only from the moment you joined.
-    static func focusSeconds(since joined: Date, now: Date, finished: [(endedAt: Date, focused: Int)],
-                             runningFocus: Int?) -> Int {
-        var total = 0
-        for block in finished where block.endedAt > joined {
-            total += min(block.focused, Int(block.endedAt.timeIntervalSince(joined)))
+    /// A focus block, as far as the goal needs it.
+    struct Block {
+        /// When it ended, or now for the block on the timer.
+        var endedAt: Date
+        var focused: Int
+        /// The stretches it was really running. Blocks saved by old versions have none.
+        var intervals: [ActivityInterval]?
+    }
+
+    /// Seconds focused since joining a group. Only the running stretches after that moment
+    /// count: a block paused before you joined adds nothing, however long it stays paused.
+    static func focusSeconds(since joined: Date, blocks: [Block]) -> Int {
+        blocks.reduce(0) { total, block in
+            guard block.endedAt > joined else { return total }
+            var after = block.endedAt.timeIntervalSince(joined)
+            if let intervals = block.intervals, !intervals.isEmpty {
+                after = intervals.reduce(0) { sum, interval in
+                    let end = min(interval.endedAt ?? block.endedAt, block.endedAt)
+                    return sum + max(0, end.timeIntervalSince(max(interval.startedAt, joined)))
+                }
+            }
+            return total + max(0, min(block.focused, Int(after)))
         }
-        if let running = runningFocus {
-            total += min(running, Int(now.timeIntervalSince(joined)))
-        }
-        return max(0, total)
+    }
+}
+
+/// Friends' focus toward the goal. Each friend reports their whole total since joining, so a
+/// new report replaces the last one. Going quiet and coming back must never add it again.
+struct GroupTally {
+    private var latest: [String: Int] = [:]
+    /// From friends who left, and would start again from zero if they rejoined.
+    private var left = 0
+
+    var total: Int { left + latest.values.reduce(0, +) }
+
+    /// Nil, from a version that doesn't send its focus, changes nothing.
+    mutating func report(_ focus: Int?, from friend: String) {
+        if let focus { latest[friend] = max(0, focus) }
+    }
+
+    /// The friend left for good: keep what they did, and count a return as a fresh start.
+    mutating func leave(_ friend: String) {
+        left += latest.removeValue(forKey: friend) ?? 0
     }
 }
 

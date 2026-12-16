@@ -66,4 +66,18 @@ let changed = makeApp("changed", sounds: ["rain.m4a": "heavier rain"])
 check(!SmallUpdate.restoreSounds(in: without(["rain.m4a"], changed, as: "needsChanged"), from: installed), "so does a sound that has changed")
 
 check(!SmallUpdate.restoreSounds(in: root.appendingPathComponent("missing"), from: installed), "an unreadable app is refused")
+
+let noon = Date(timeIntervalSince1970: 1_790_000_000)
+let quiet = QuietUpdate(isOn: true, timing: false, inGroup: false, inUse: false, inFront: false, untouched: 300, lastFailure: nil)
+func may(_ change: (inout QuietUpdate) -> Void) -> Bool { var state = quiet; change(&state); return state.mayInstall(now: noon) }
+check(may { _ in }, "an update installs itself on a Mac nobody is using")
+check(!may { $0.isOn = false }, "never with the switch off")
+check(!may { $0.timing = true }, "never during a block, a pause or a break")
+check(!may { $0.inGroup = true }, "never in a group session")
+check(!may { $0.inUse = true }, "never while Pomofocus is in use")
+check(!may { $0.untouched = 30 }, "never while someone is at the Mac")
+check(!may { $0.inFront = true }, "a few minutes isn't enough with Pomofocus in front")
+check(may { $0.inFront = true; $0.untouched = 900 }, "a quarter of an hour is")
+check(!may { $0.lastFailure = noon.addingTimeInterval(-3600) }, "a version that failed waits a day")
+check(may { $0.lastFailure = noon.addingTimeInterval(-90_000) }, "then tries again")
 print("Update checks passed")

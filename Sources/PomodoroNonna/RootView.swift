@@ -268,11 +268,21 @@ struct RootView: View {
                 return await model.flushForQuit()
             }
             Updater.shared.timerIsRunning = { [model] in model.status != .idle }
+            Updater.shared.quietState = { [model] in
+                QuietUpdate(isOn: false,
+                            timing: model.status != .idle || model.isBreathing || model.awaitingNextPhase != nil || model.reflectionSession != nil,
+                            inGroup: StudyGroup.shared.role != .none,
+                            inUse: !model.hasLoaded || model.storageError != nil || Timelapse.shared.isRecording,
+                            inFront: false,
+                            untouched: AppModel.secondsSinceLastInput(),
+                            lastFailure: nil)
+            }
             // Decide about onboarding vs What's new only once the data has loaded.
             while !model.hasLoaded, model.storageError == nil {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             guard model.hasLoaded else { return }
+            Updater.shared.startSchedule()
             let defaults = UserDefaults.standard
             let current = Updater.shared.currentVersion
             if model.needsOnboarding {
@@ -285,12 +295,9 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(4))
                 await waitForTimerToRest()
                 Updater.shared.showsWhatsNew = true
-                while Updater.shared.showsWhatsNew { try? await Task.sleep(for: .milliseconds(300)) }
-                await offerWorkImport()
-                return
+                while Updater.shared.showsWhatsNew { try? await Task.sleep(for: .seconds(1)) }
             }
             await offerWorkImport()
-            await Updater.shared.checkAutomaticallyIfDue()
         }
         .sheet(isPresented: Binding(get: { !workSuggestions.isEmpty }, set: { if !$0 { workSuggestions = [] } })) {
             WorkImportSheet(suggestions: workSuggestions) { workSuggestions = [] }

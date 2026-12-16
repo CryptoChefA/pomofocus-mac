@@ -14,6 +14,10 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.9", [
+            Item(icon: "person.2", title: "Group goals add up correctly", detail: "A friend whose connection dropped and came back had their focus counted again each time, so a group could reach its goal hours early. Everyone now counts once, and only from when they joined. The leader's Mac does the adding, so the leader needs this version."),
+            Item(icon: "arrow.down.circle", title: "Updates can install themselves", detail: "Turn on Install updates automatically in Settings under Updates. Pomofocus then updates while you're away from the Mac, and never during a block, a break or a group session. It also checks for updates every day while it stays open. Before, it only checked when you opened it."),
+        ]),
         ("0.28.8", [
             Item(icon: "circle.circle", title: "The rings tell you their numbers", detail: "In the Rings theme, point at the dial to see this block, today's goal and the blocks to your next long rest, each in its ring's colour. The ring under the pointer stays bright. It works in the menu bar panel too."),
         ]),

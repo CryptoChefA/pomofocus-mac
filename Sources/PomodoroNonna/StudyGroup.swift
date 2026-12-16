@@ -95,10 +95,13 @@ final class StudyGroup: NSObject {
     private(set) var pendingCode: String?
     /// When this Mac joined or started the group: focus counts toward the goal from here.
     @ObservationIgnored private var joinedAt: Date?
-    /// Nearby friends' focus since they joined, as they last said.
-    @ObservationIgnored private var peerFocus: [MCPeerID: Int] = [:]
-    /// Focus from friends who have left, so the goal keeps it.
-    @ObservationIgnored private var departedFocus = 0
+    /// Friends' focus since they joined, the ones who have left included.
+    @ObservationIgnored private var tally = GroupTally()
+    /// Nearby friends who have said hello.
+    @ObservationIgnored private var greeted: Set<MCPeerID> = []
+
+    /// Tells two nearby friends with the same first name apart.
+    private static func tallyID(_ peer: MCPeerID) -> String { "\(peer.displayName)#\(peer.hash)" }
     private static let goalKey = "groupGoalMinutes"
 
     /// While in an online group: its code, shown so it can be passed on to friends.
@@ -115,7 +118,7 @@ final class StudyGroup: NSObject {
     @ObservationIgnored private var myOnlineID = ""
     @ObservationIgnored private var hostOnlineID: String?
     /// Friends in an online group the host has heard from, by id: name and when last heard.
-    @ObservationIgnored private var onlineFriends: [String: (name: String, heard: Date, focus: Int)] = [:]
+    @ObservationIgnored private var onlineFriends: [String: (name: String, heard: Date)] = [:]
     @ObservationIgnored private var joinDeadline: Timer?
 
     /// The name shown to others: your first name from Settings, or "A friend".
@@ -179,8 +182,7 @@ final class StudyGroup: NSObject {
     private func broadcast(force: Bool) {
         guard role == .hosting, let model else { return }
         if let joinedAt {
-            let friends = peerFocus.values.reduce(0, +) + onlineFriends.values.reduce(0) { $0 + $1.focus }
-            let total = model.focusSeconds(since: joinedAt) + friends + departedFocus
+            let total = model.focusSeconds(since: joinedAt) + tally.total
             if total != groupFocusSeconds { groupFocusSeconds = total }
         }
         if isOnline {
@@ -261,8 +263,8 @@ final class StudyGroup: NSObject {
         joinDeadline?.invalidate()
         joinDeadline = nil
         joinedAt = nil
-        peerFocus = [:]
-        departedFocus = 0
+        tally = GroupTally()
+        greeted = []
         goalMinutes = 0
         groupFocusSeconds = 0
         lastProblem = nil
@@ -310,9 +312,9 @@ final class StudyGroup: NSObject {
         if message.kind == .hello {
             guard role == .hosting else { return }
             // Friends say hello when they join, then now and then with their focus so far.
-            let first = peerFocus[peer] == nil
+            let first = greeted.insert(peer).inserted
             names[peer] = message.name.map { String($0.prefix(30)) } ?? peer.displayName
-            peerFocus[peer] = max(0, message.focus ?? 0)
+            tally.report(message.focus, from: Self.tallyID(peer))
             noteVersion(of: names[peer] ?? peer.displayName, message.version)
             refreshMembers()
             if first { broadcast(force: true) }
@@ -364,7 +366,9 @@ final class StudyGroup: NSObject {
         case .hosting:
             if state == .notConnected {
                 names[peer] = nil
-                departedFocus += peerFocus.removeValue(forKey: peer) ?? 0
+                // A nearby friend who drops out has left, and rejoins counting from zero.
+                greeted.remove(peer)
+                tally.leave(Self.tallyID(peer))
             }
             if state == .connected, names[peer] == nil { names[peer] = peer.displayName }
             if state == .connected { stopLooking() }
@@ -490,10 +494,10 @@ extension StudyGroup {
     private func onlineBeat() {
         switch role {
         case .hosting:
-            // Friends who haven't said hello in a while have gone.
+            // Friends who haven't said hello in a while have gone quiet. Their focus stays in
+            // the tally, and their next hello replaces it.
             let cutoff = Date().addingTimeInterval(-45)
             for (id, friend) in onlineFriends where friend.heard <= cutoff {
-                departedFocus += friend.focus
                 onlineFriends[id] = nil
             }
             refreshMembers()
@@ -534,16 +538,17 @@ extension StudyGroup {
             guard role == .hosting else { return }
             let isNew = onlineFriends[from] == nil
             let name = String((message.name ?? "A friend").prefix(30))
-            onlineFriends[from] = (name, Date(), max(0, message.focus ?? 0))
+            onlineFriends[from] = (name, Date())
+            tally.report(message.focus, from: from)
             noteVersion(of: name, message.version)
             refreshMembers()
             if isNew { broadcast(force: true) }
         case .bye:
             if role == .hosting {
-                if let gone = onlineFriends.removeValue(forKey: from) {
-                    departedFocus += max(gone.focus, message.focus ?? 0)
-                    refreshMembers()
-                }
+                // Rejoining online makes a new id, so this total is final.
+                tally.report(message.focus, from: from)
+                onlineFriends[from] = nil
+                refreshMembers()
             } else if from == hostOnlineID {
                 let host = hostTimer?.hostName ?? "The host"
                 leave()
@@ -575,8 +580,8 @@ extension StudyGroup {
     /// Focus counts toward the goal from now. A host starts with the goal they picked last.
     private func beginGroup(hosting: Bool) {
         joinedAt = Date()
-        peerFocus = [:]
-        departedFocus = 0
+        tally = GroupTally()
+        greeted = []
         groupFocusSeconds = 0
         celebratedGoal = 0
         goalMinutes = hosting ? UserDefaults.standard.integer(forKey: Self.goalKey) : 0

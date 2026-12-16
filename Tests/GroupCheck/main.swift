@@ -85,16 +85,34 @@ check(GroupGoal.progress(focus: 99999, goalMinutes: 60) == 1 && GroupGoal.progre
 
 let joined = Date(timeIntervalSince1970: 10_000)
 let later = joined.addingTimeInterval(3600)
-let blocks: [(endedAt: Date, focused: Int)] = [
-    (joined.addingTimeInterval(-60), 1500),   // ended before joining
-    (joined.addingTimeInterval(600), 1500),   // started 15 min before joining: 10 min count
-    (joined.addingTimeInterval(2400), 1500),  // all after joining
-]
-check(GroupGoal.focusSeconds(since: joined, now: later, finished: blocks, runningFocus: nil) == 600 + 1500,
-      "only focus after joining counts")
-check(GroupGoal.focusSeconds(since: joined, now: joined.addingTimeInterval(120), finished: [], runningFocus: 900) == 120,
+func span(_ from: TimeInterval, _ to: TimeInterval?) -> ActivityInterval {
+    ActivityInterval(startedAt: joined.addingTimeInterval(from), endedAt: to.map { joined.addingTimeInterval($0) })
+}
+func goalFocus(_ blocks: GroupGoal.Block...) -> Int { GroupGoal.focusSeconds(since: joined, blocks: blocks) }
+check(goalFocus(.init(endedAt: joined.addingTimeInterval(-60), focused: 1500),
+                .init(endedAt: joined.addingTimeInterval(600), focused: 1500),
+                .init(endedAt: joined.addingTimeInterval(2400), focused: 1500)) == 600 + 1500,
+      "only focus after joining counts, for blocks saved without their stretches")
+check(goalFocus(.init(endedAt: joined.addingTimeInterval(120), focused: 900, intervals: [span(-780, nil)])) == 120,
       "joining a block partway counts from the moment you joined")
-check(GroupGoal.focusSeconds(since: joined, now: later, finished: [], runningFocus: 300) == 300, "a block started in the group counts in full")
+check(goalFocus(.init(endedAt: later, focused: 300, intervals: [span(3300, nil)])) == 300, "a block started in the group counts in full")
+check(goalFocus(.init(endedAt: later, focused: 1260, intervals: [span(-1500, -240)])) == 0,
+      "a block paused before joining adds nothing while it stays paused")
+check(goalFocus(.init(endedAt: later, focused: 1560, intervals: [span(-1500, -240), span(3000, 3300)])) == 300,
+      "only the part after resuming in the group counts")
+
+// Friends' focus. Going quiet and coming back used to add a friend's whole total again.
+var tally = GroupTally()
+for _ in 0..<10 { tally.report(1260, from: "theo") }
+check(tally.total == 1260, "a friend who drops out ten times counts once")
+tally.report(1500, from: "theo")
+tally.report(600, from: "hana")
+tally.report(nil, from: "hana")
+check(tally.total == 2100, "a newer total replaces the last, and a hello without one changes nothing")
+tally.leave("hana")
+check(tally.total == 2100, "a friend who leaves keeps their focus in the goal")
+tally.report(60, from: "hana")
+check(tally.total == 2160, "and counts from zero when they come back")
 
 let withGoal = GroupMessage(kind: .hello, name: "Theo", timer: nil, focus: 420)
 check((try! JSONDecoder().decode(GroupMessage.self, from: JSONEncoder().encode(withGoal))).focus == 420, "hello carries focus")

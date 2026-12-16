@@ -307,7 +307,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change.
 
 Your sessions, tasks and settings stay on your Mac and are kept when you update.
 
-- **Version 0.22.1 or newer:** Pomofocus updates itself. When a new version is out it shows **Pomofocus is ready**; click **Update now**. To check yourself, choose **Pomofocus → Check for Updates** or **Settings → Updates → Update Pomofocus**.
+- **Version 0.22.1 or newer:** Pomofocus updates itself. When a new version is out it shows **Pomofocus is ready**; click **Update now**. From 0.28.9 you can turn on **Settings → Updates → Install updates automatically**, and it updates while you're away from the Mac, never during a block, a break or a group session. To check yourself, choose **Pomofocus → Check for Updates** or **Settings → Updates → Update Pomofocus**.
 - **Version 0.22.0 or older:** quit Pomofocus, download [Pomofocus.zip](https://github.com/CryptoChefA/pomofocus-mac/releases/latest/download/Pomofocus.zip), unzip it and drag Pomofocus into Applications, choosing **Replace**. From then on it updates itself.
 - **Which version do I have?** The top line of **Settings** says.
 

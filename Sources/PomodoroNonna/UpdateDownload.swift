@@ -110,3 +110,33 @@ enum SmallUpdate {
         return true
     }
 }
+
+/// When an update may install itself. Pure, so Tests/UpdateCheck can check it.
+struct QuietUpdate {
+    /// "Install updates automatically" in Settings.
+    var isOn: Bool
+    /// A block, a pause, the opening breaths, a break, or a finished block still waiting on you.
+    var timing: Bool
+    var inGroup: Bool
+    /// A sheet is open or a timelapse is recording.
+    var inUse: Bool
+    /// Pomofocus is the app in front, so someone may be reading it.
+    var inFront: Bool
+    /// Seconds since anyone touched the Mac.
+    var untouched: TimeInterval
+    /// When this same version last failed to install itself.
+    var lastFailure: Date?
+
+    static let untouchedNeeded: TimeInterval = 120
+    static let untouchedNeededInFront: TimeInterval = 600
+
+    func mayInstall(now: Date) -> Bool {
+        guard isOn, !timing, !inGroup, !inUse,
+              untouched >= (inFront ? Self.untouchedNeededInFront : Self.untouchedNeeded) else { return false }
+        if let lastFailure, now.timeIntervalSince(lastFailure) < 86_400 { return false }
+        return true
+    }
+
+    /// How long until the next look: now and then, or every few minutes while one is waiting.
+    static func nextLook(waiting: Bool) -> TimeInterval { waiting ? 180 : 1800 }
+}

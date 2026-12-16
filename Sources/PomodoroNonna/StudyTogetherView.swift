@@ -203,7 +203,7 @@ struct StudyTogetherSheet: View {
                 .help("Everyone's focus in the session adds up")
             Spacer()
             Stepper {
-                Text(group.goalMinutes == 0 ? "Off" : "\(GroupGoal.label(seconds: group.goalMinutes * 60)) together")
+                Text(group.goalMinutes == 0 ? "Off" : GroupGoal.label(seconds: group.goalMinutes * 60))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(NonnaTheme.secondaryInk)
                     .frame(minWidth: 90, alignment: .trailing)

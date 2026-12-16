@@ -41,10 +41,19 @@ final class Updater {
     @ObservationIgnored var prepareToQuit: (() async -> Bool)?
     /// Whether a block is running, so the update can say the timer carries on through it.
     @ObservationIgnored var timerIsRunning: (() -> Bool)?
+    /// What's going on in the app, for deciding whether an update may install itself.
+    @ObservationIgnored var quietState: (() -> QuietUpdate)?
+    @ObservationIgnored private var schedule: Timer?
+    /// The install under way started on its own, so it stays out of sight.
+    @ObservationIgnored private var isQuietInstall = false
 
     static let releasesPage = URL(string: "https://github.com/CryptoChefA/pomofocus-mac/releases/latest")!
     private static let latestAPI = URL(string: "https://api.github.com/repos/CryptoChefA/pomofocus-mac/releases/latest")!
     static let autoCheckKey = "checkForUpdatesAutomatically"
+    static let autoInstallKey = "installUpdatesAutomatically"
+    /// The version that last failed to install itself, and when.
+    private static let failedVersionKey = "autoUpdateFailedVersion"
+    private static let failedAtKey = "autoUpdateFailedAt"
     private static let lastCheckKey = "lastUpdateCheck"
     private static let availableKey = "availableUpdate"
 
@@ -81,6 +90,7 @@ final class Updater {
 
     func startInstall(_ release: Release) {
         guard phase != .downloading, phase != .installing else { return }
+        isQuietInstall = false
         phase = .downloading
         installTask = Task { await install(release) }
     }
@@ -94,6 +104,55 @@ final class Updater {
         showsSheet = false
     }
 
+    // MARK: On its own
+
+    /// Looks for an update at launch and then through the day, however long the app stays
+    /// open, and installs it once nobody is using the Mac if that's switched on.
+    func startSchedule() {
+        guard schedule == nil else { return }
+        Task { await look() }
+    }
+
+    private func look() async {
+        await checkAutomaticallyIfDue()
+        installQuietlyIfPossible()
+        let waiting = available != nil && UserDefaults.standard.bool(forKey: Self.autoInstallKey)
+        let wait = QuietUpdate.nextLook(waiting: waiting)
+        let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { () -> Void in Task { await self?.look() } }
+        }
+        // Nobody is waiting on this, so let the Mac wake up for it when it's awake anyway.
+        timer.tolerance = wait / 4
+        RunLoop.main.add(timer, forMode: .common)
+        schedule = timer
+    }
+
+    private var isQuietEnough: Bool {
+        guard var state = quietState?(), let release = available else { return false }
+        let defaults = UserDefaults.standard
+        state.isOn = defaults.bool(forKey: Self.autoInstallKey)
+        state.inFront = NSApp.isActive
+        // What's new can sit open for days after an update nobody was there for; the next
+        // one may replace it. Any other sheet is something you were in the middle of.
+        if showsSheet || (!showsWhatsNew && NSApp.windows.contains { $0.attachedSheet != nil }) { state.inUse = true }
+        if defaults.string(forKey: Self.failedVersionKey) == release.version {
+            state.lastFailure = defaults.object(forKey: Self.failedAtKey) as? Date
+        }
+        return state.mayInstall(now: Date())
+    }
+
+    private func installQuietlyIfPossible() {
+        guard phase == .idle, let release = available, isQuietEnough else { return }
+        // Where macOS would ask for a password, or the app can't be replaced, leave it to
+        // Update now: a password prompt out of nowhere looks like something else.
+        let target = Self.originalLocation(of: Bundle.main.bundleURL)
+        guard !target.path.contains("/AppTranslocation/"),
+              FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else { return }
+        isQuietInstall = true
+        phase = .downloading
+        installTask = Task { await install(release) }
+    }
+
     /// At most once a day, quietly; only speaks up when there's something new.
     func checkAutomaticallyIfDue() async {
         let defaults = UserDefaults.standard
@@ -103,6 +162,7 @@ final class Updater {
     }
 
     func check(userInitiated: Bool) async {
+        if userInitiated, phase == .downloading || phase == .installing { showsSheet = true }
         guard phase != .checking, phase != .downloading, phase != .installing else { return }
         if userInitiated { showsSheet = true }
         phase = .checking
@@ -133,6 +193,14 @@ final class Updater {
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("PomofocusUpdate-\(UUID().uuidString)")
         do {
             let newApp = try await fetchApp(release, into: work)
+            // You came back while it downloaded: leave it for later, unless you've since
+            // pressed Update now and are watching it.
+            let quiet = isQuietInstall && !showsSheet
+            if quiet, !isQuietEnough {
+                try? FileManager.default.removeItem(at: work)
+                phase = .idle
+                return
+            }
 
             let target = Self.originalLocation(of: Bundle.main.bundleURL)
             guard !target.path.contains("/AppTranslocation/") else { throw UpdateError.translocated }
@@ -140,7 +208,7 @@ final class Updater {
             // Never quit to update if the user's data didn't save.
             guard await prepareToQuit?() ?? true else { throw UpdateError.notSaved }
             if writable {
-                try launchSwap(newApp: newApp, target: target)
+                try launchSwap(newApp: newApp, target: target, quietly: quiet)
             } else {
                 // A folder this account can't write to, such as Applications on a standard
                 // account: macOS asks for an administrator's password and swaps the app
@@ -160,6 +228,13 @@ final class Updater {
             try? FileManager.default.removeItem(at: work)
             // Cancelled: the window is already closed, and another try may have started.
             guard !Task.isCancelled else { return }
+            if isQuietInstall, !showsSheet {
+                // Tried on its own: say nothing, and leave this version alone for a day.
+                UserDefaults.standard.set(release.version, forKey: Self.failedVersionKey)
+                UserDefaults.standard.set(Date(), forKey: Self.failedAtKey)
+                phase = .idle
+                return
+            }
             phase = .failed((error as? UpdateError)?.message ?? "The download didn't finish. Try again, or download it from the website.")
         }
     }
@@ -200,7 +275,10 @@ final class Updater {
 
     /// A tiny script that waits for Pomofocus to quit, replaces it, and opens the new one.
     /// If anything fails, the old app is put back.
-    private func launchSwap(newApp: URL, target: URL) throws {
+    /// Quietly, it reopens behind your other windows, or hidden if its window was closed.
+    private func launchSwap(newApp: URL, target: URL, quietly: Bool) throws {
+        let hasWindow = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain }
+        let how = !quietly || NSApp.isActive ? "" : hasWindow ? "-g " : "-g -j "
         let backup = target.path + ".previous"
         let script = """
         while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done
@@ -211,7 +289,7 @@ final class Updater {
           rm -rf "$2"; mv "$3" "$2"
         fi
         /usr/bin/xattr -dr com.apple.quarantine "$2" 2>/dev/null
-        /usr/bin/open "$2"
+        /usr/bin/open \(how)"$2"
         """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -449,6 +527,7 @@ struct UpdateSheet: View {
 struct UpdateSettingsCard: View {
     @Bindable var updater = Updater.shared
     @AppStorage(Updater.autoCheckKey) private var automatic = true
+    @AppStorage(Updater.autoInstallKey) private var installs = false
 
     var body: some View {
         SettingsCard(title: "Updates", icon: "arrow.down.circle") {
@@ -482,6 +561,22 @@ struct UpdateSettingsCard: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Install updates automatically")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("Closes and reopens Pomofocus when no block, break or group session is going and you're away from the Mac")
+                        .font(.system(size: 10))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle("Install updates automatically", isOn: $installs)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+            .disabled(!automatic)
+            .opacity(automatic ? 1 : 0.5)
             DisclosureGroup("Sound credits") {
                 Text(AmbientSound.credits)
                     .font(.system(size: 10))
@@ -517,7 +612,8 @@ struct UpdateBanner: View {
                 Spacer(minLength: 12)
                 Button("What's in it") {
                     updater.showsSheet = true
-                    updater.phase = .available(release)
+                    // Already on its way by itself: show how far it's got instead.
+                    if updater.phase != .downloading, updater.phase != .installing { updater.phase = .available(release) }
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
