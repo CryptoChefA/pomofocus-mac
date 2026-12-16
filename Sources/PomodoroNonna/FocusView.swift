@@ -23,6 +23,9 @@ struct FocusView: View {
     /// Height of the timer column, so the dial can shrink and keep the controls in view.
     @State private var columnHeight: CGFloat = 860
 
+    /// The pointer over the Rings theme's dial.
+    @State private var ringHover = RingHover()
+
     /// Up to 300pt on tall windows, down to 140pt on short ones, so the controls stay in view.
     private var dialSize: CGFloat { min(300, max(140, columnHeight - 600)) }
 
@@ -339,7 +342,8 @@ struct FocusView: View {
                                 isActive: false,
                                 isPaused: false,
                                 reduceMotion: reduceMotion,
-                                rings: RingValues.isOn ? model.ringValues(block: 0, elapsed: elapsed(at: Date())) : nil
+                                rings: RingValues.isOn ? model.ringValues(block: 0, elapsed: elapsed(at: Date())) : nil,
+                                ringHover: ringHover
                             )
                             .transition(.opacity)
                         } else {
@@ -350,7 +354,8 @@ struct FocusView: View {
                                     isActive: model.status != .idle,
                                     isPaused: model.status == .paused,
                                     reduceMotion: reduceMotion,
-                                    rings: RingValues.isOn ? rings(at: context.date) : nil
+                                    rings: RingValues.isOn ? rings(at: context.date) : nil,
+                                    ringHover: ringHover
                                 )
                             }
                             .overlay {
@@ -368,6 +373,12 @@ struct FocusView: View {
                     .frame(width: 300, height: 300)
                     .scaleEffect(dialSize / 300)
                     .frame(width: dialSize, height: dialSize)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        if RingValues.isOn, !model.isBreathing {
+                            RingsHoverLayer(hover: ringHover, dialSize: dialSize, preview: preview)
+                        }
+                    }
                     .animation(reduceMotion ? nil : NonnaMotion.settle, value: model.isBreathing)
 
                     if !model.isBreathing {
@@ -604,12 +615,13 @@ private struct PremiumTimerDial: View {
     let reduceMotion: Bool
     /// Set in the Rings theme, which has a dial of its own.
     var rings: RingValues?
+    var ringHover: RingHover?
 
     private var clampedProgress: Double { min(1, max(0, progress)) }
 
     var body: some View {
         if let rings {
-            RingsDial(values: rings, isActive: isActive)
+            RingsDial(values: rings, isActive: isActive, hover: ringHover)
         } else {
             dial
         }

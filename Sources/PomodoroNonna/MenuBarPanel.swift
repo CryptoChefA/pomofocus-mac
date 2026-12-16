@@ -12,6 +12,8 @@ struct MenuBarTimerView: View {
     private var liveProgress: Double { windowIsVisible ? model.progress : model.unobservedProgress }
     private var liveRemaining: Int { windowIsVisible ? model.remainingSeconds : model.unobservedRemainingSeconds }
     private var liveDisplaySeconds: Int { windowIsVisible ? model.displaySeconds : model.unobservedDisplaySeconds }
+    @State private var ringSpot: Int?
+
     private var liveElapsed: Int { windowIsVisible ? model.elapsedSeconds : model.unobservedElapsedSeconds }
 
     private var isAlerting: Bool { model.isOvertime && model.settings.overtimeAlert }
@@ -109,11 +111,14 @@ struct MenuBarTimerView: View {
 
     // MARK: - Dial
 
+    /// Pointing at the rings swaps the clock for what they show; the middle keeps the clock.
+    private var showsRingFigures: Bool { ringSpot != nil && RingValues.isOn && !model.isBreathing }
+
     private var dial: some View {
         ZStack {
             if RingValues.isOn {
                 MiniRingsFace()
-                RingStack(values: model.ringValues(block: ringProgress, elapsed: Double(liveElapsed)), outer: 85, width: 5.5, gap: 1.5)
+                RingStack(values: model.ringValues(block: ringProgress, elapsed: Double(liveElapsed)), outer: 85, width: 5.5, gap: 1.5, spot: showsRingFigures ? ringSpot : nil)
                     .animation(reduceMotion ? nil : NonnaMotion.settle, value: ringStage)
                     .animation(reduceMotion || !ringGlides ? nil : .linear(duration: 1), value: ringProgress)
             } else {
@@ -164,6 +169,7 @@ struct MenuBarTimerView: View {
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
             .padding(.horizontal, 22)
+            .opacity(showsRingFigures ? 0 : 1)
         }
         .frame(width: 180, height: 180)
         .drawingGroup(opaque: false, colorMode: .linear)
@@ -195,7 +201,25 @@ struct MenuBarTimerView: View {
                         .hidden()
                 }
                 .padding(.horizontal, 22)
+                .opacity(showsRingFigures ? 0 : 1)
             }
+        }
+        .overlay {
+            if showsRingFigures {
+                RingsReadout(figures: model.ringFigures(elapsed: liveElapsed), spot: ringSpot, alignment: .center,
+                             titleSize: 9.5, valueSize: 15, spacing: 4)
+                    .frame(width: 116)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .contentShape(Circle())
+        .onContinuousHover { phase in
+            guard RingValues.isOn else { return }
+            var spot: Int?
+            if case .active(let point) = phase { spot = RingHover.ring(at: point, in: 180, outer: 85, step: 7) }
+            if ringSpot != spot { withAnimation(reduceMotion ? nil : NonnaMotion.quick) { ringSpot = spot } }
         }
         // The drop shadow goes outside the flattened dial; inside it was clipped into a
         // square that showed as a grey box on light themes.

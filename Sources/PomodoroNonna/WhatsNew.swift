@@ -14,6 +14,9 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.28.8", [
+            Item(icon: "circle.circle", title: "The rings tell you their numbers", detail: "In the Rings theme, point at the dial to see this block, today's goal and the blocks to your next long rest, each in its ring's colour. The ring under the pointer stays bright. It works in the menu bar panel too."),
+        ]),
         ("0.28.7", [
             Item(icon: "circle.circle", title: "New theme: Rings", detail: "Three rings on black. The outside ring is the block on the timer, the middle one is today's goal, and the inside one counts blocks toward a long rest. The menu bar panel has them too. Pick it in Settings under Appearance."),
             Item(icon: "arrow.up.right", title: "Arrows on the big tiles too", detail: "Peak hours, Daily focus, Hours by week, Consistency, the insight charts and the rest of the data tiles now have an arrow in the corner that opens more detail. The arrows are larger and easier to see."),
