@@ -57,7 +57,7 @@ struct FocusPlanView: View {
         if done >= target {
             return done > target ? "You're past today's goal." : "Done for today. Enjoy your reward."
         }
-        let next = plan.focusMinutes(setting: model.settings.focusMinutes, sessions: model.sessions)
+        let next = model.previewSeconds(for: .focus) / 60
         if plan.easing(sessions: model.sessions) > 0 {
             return "That last block was hard, so the next one is \(next) minutes. Finish it to get your usual length back."
         }

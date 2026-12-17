@@ -435,9 +435,9 @@ struct MetricDeepDiveView: View {
                 }
                 .frame(height: 170)
                 HStack {
-                    Label(snapshot.peakHour.map { "Peak \(hourSpanLabel($0.hour))" } ?? "No peak yet", systemImage: "clock")
+                    Label(snapshot.peakHour.map { "Most focus \(hourSpanLabel($0.hour))" } ?? "No focus yet", systemImage: "clock")
                     Spacer()
-                    Text(snapshot.peakWeekday.map { "Best day: \($0.label)" } ?? "")
+                    Text(snapshot.peakWeekday.map { "Most on \($0.label)" } ?? "")
                 }
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(NonnaTheme.secondaryInk)
@@ -647,7 +647,7 @@ struct MetricDeepDiveView: View {
         case .focus:
             return [
                 NarrativeInsight(icon: "chart.line.uptrend.xyaxis", title: "This week vs last", text: momentumSentence),
-                NarrativeInsight(icon: "clock", title: "Peak hour", text: peak),
+                NarrativeInsight(icon: "clock", title: "Busiest hour", text: peak),
                 NarrativeInsight(icon: "rectangle.compress.vertical", title: "Block length", text: "Median block: \(snapshot.medianSessionSeconds.focusDurationString). \(percent(snapshot.deepWorkShare)) of finished blocks ran 50 minutes or more.")
             ]
         case .breakTime:

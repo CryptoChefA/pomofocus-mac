@@ -44,6 +44,8 @@ struct PeakHours: Equatable {
     let overall: Double
     /// The best two-hour stretch, only when it's clearly ahead of every other.
     let best: Window?
+    /// The two-hour stretch in front, clearly or not.
+    let top: Window?
     /// The hardest two-hour stretch, when it's clearly below your average.
     let hardest: Window?
 
@@ -64,18 +66,33 @@ struct PeakHours: Equatable {
         return (hour.quality * Double(hour.blocks) + overall * prior) / (Double(hour.blocks) + prior)
     }
 
-    static func calculate(sessions: [FocusSession], days: Int = 60, now: Date = Date(),
-                          calendar: Calendar = .current) -> PeakHours {
+    /// Run to its full length.
+    static func isFinished(_ block: FocusSession) -> Bool {
+        block.outcome == .completed && block.focusedSeconds >= block.plannedSeconds - 30
+    }
+
+    /// How one block went, 0...1, on the same scale as `Hour.quality`.
+    static func quality(of block: FocusSession) -> Double {
+        0.5 * (isFinished(block) ? 1 : 0) + 0.5 * Double((block.focusRating ?? 3) - 1) / 4
+    }
+
+    /// The blocks that count, oldest first. One block per block, even when it switched lists;
+    /// misclicks under a minute don't count.
+    static func counted(_ sessions: [FocusSession], days: Int, now: Date, calendar: Calendar) -> [FocusSession] {
         let since = calendar.date(byAdding: .day, value: -days, to: now) ?? .distantPast
-        // One block per block, even when it switched lists; misclicks under a minute don't count.
-        let blocks = FocusSession.mergedBlocks(sessions).filter {
+        return FocusSession.mergedBlocks(sessions).filter {
             $0.startedAt >= since && $0.startedAt <= now && $0.focusedSeconds >= 60
         }
+    }
+
+    static func calculate(sessions: [FocusSession], days: Int = 60, now: Date = Date(),
+                          calendar: Calendar = .current) -> PeakHours {
+        let blocks = counted(sessions, days: days, now: now, calendar: calendar)
         var hours = (0..<24).map { Hour(hour: $0, blocks: 0, finished: 0, minutes: 0, ratingSum: 0, rated: 0) }
         for block in blocks {
             let h = calendar.component(.hour, from: block.startedAt)
             let old = hours[h]
-            let finished = block.outcome == .completed && block.focusedSeconds >= block.plannedSeconds - 30
+            let finished = isFinished(block)
             hours[h] = Hour(hour: h, blocks: old.blocks + 1, finished: old.finished + (finished ? 1 : 0),
                             minutes: old.minutes + block.focusedSeconds / 60,
                             ratingSum: old.ratingSum + (block.focusRating ?? 0),
@@ -85,7 +102,8 @@ struct PeakHours: Equatable {
         func window(from start: Int) -> Window? {
             let slice = [hours[start], hours[(start + 1) % 24]]
             let count = slice.reduce(0) { $0 + $1.blocks }
-            guard count >= minimumInWindow else { return nil }
+            // Named by when you start, so the first hour has to be one you start in.
+            guard count >= minimumInWindow, slice[0].blocks > 0 else { return nil }
             let finished = slice.reduce(0) { $0 + $1.finished }
             let rated = slice.reduce(0) { $0 + $1.rated }
             let ratingSum = slice.reduce(0) { $0 + $1.ratingSum }
@@ -106,9 +124,10 @@ struct PeakHours: Equatable {
             let d = abs(a.start - b.start)
             return min(d, 24 - d) <= 1
         }
-        var best = windows.max { confidence($0) < confidence($1) }
+        let top = windows.max { confidence($0) < confidence($1) }
+        var best = top
         // Named only when it clearly leads the next best stretch that doesn't share an hour.
-        if let top = best, let next = windows.filter({ !overlaps($0, top) }).max(by: { confidence($0) < confidence($1) }),
+        if let top, let next = windows.filter({ !overlaps($0, top) }).max(by: { confidence($0) < confidence($1) }),
            confidence(top) - confidence(next) < clearLead {
             best = nil
         }
@@ -118,7 +137,7 @@ struct PeakHours: Equatable {
         }
         let enough = blocks.count >= minimumBlocks
         return PeakHours(hours: hours, blockCount: blocks.count, overall: overall,
-                         best: enough ? best : nil, hardest: enough ? hardest : nil)
+                         best: enough ? best : nil, top: enough ? top : nil, hardest: enough ? hardest : nil)
     }
 }
 

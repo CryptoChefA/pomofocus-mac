@@ -149,10 +149,12 @@ The current command-line Swift installation does not bundle XCTest, so the core 
 
 ```sh
 mkdir -p .build/checks
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/BestStudyTime.swift Sources/PomodoroNonna/FocusScore.swift Sources/PomodoroNonna/FocusSummary.swift Sources/PomodoroNonna/FocusAverages.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/AnalyticsCheck/main.swift -o .build/checks/analytics-check
 .build/checks/analytics-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/FocusPlanCheck/main.swift -o .build/checks/focus-plan-check
 .build/checks/focus-plan-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/WorkImport.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/AdaptiveCheck/main.swift -o .build/checks/adaptive-check
+.build/checks/adaptive-check
 swiftc Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Packs.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/ThemeCodes.swift Tests/ThemeCheck/main.swift -o .build/checks/theme-check
 .build/checks/theme-check
 swiftc Sources/PomodoroNonna/MoodCheckIn.swift Tests/MoodCheck/main.swift -o .build/checks/mood-check
@@ -165,7 +167,7 @@ swiftc Sources/PomodoroNonna/TodoModels.swift Tests/TodoCheck/main.swift -o .bui
 .build/checks/todo-check
 swiftc Sources/PomofocusShared/PomofocusCountdown.swift Tests/CountdownCheck/main.swift -o .build/checks/countdown-check
 .build/checks/countdown-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/GroupSync.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/GroupCheck/main.swift -o .build/checks/group-check
 .build/checks/group-check
 swiftc Sources/PomodoroNonna/GroupCode.swift Tests/GroupCodeCheck/main.swift -o .build/checks/group-code-check
 .build/checks/group-code-check
@@ -185,12 +187,14 @@ swiftc Sources/PomodoroNonna/Crew.swift Sources/PomodoroNonna/GroupCode.swift Te
 .build/checks/crew-check
 swiftc Sources/PomodoroNonna/SiteBlocking.swift Tests/SiteBlockCheck/main.swift -o .build/checks/site-block-check
 .build/checks/site-block-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/FocusScore.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/FocusScoreCheck/main.swift -o .build/checks/focus-score-check
 .build/checks/focus-score-check
 swiftc Sources/PomodoroNonna/TimelapseShortener.swift Tests/TimelapseCheck/main.swift -o .build/checks/timelapse-check
 .build/checks/timelapse-check
-swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Sources/PomodoroNonna/TaskSwitch.swift Tests/TaskSwitchCheck/main.swift -o .build/checks/task-switch-check
+swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sources/PomodoroNonna/Packs.swift Sources/PomofocusShared/PomofocusCountdown.swift Sources/PomodoroNonna/MoodCheckIn.swift Sources/PomodoroNonna/TodoModels.swift Sources/PomodoroNonna/FocusPlan.swift Sources/PomodoroNonna/FocusScience.swift Sources/PomodoroNonna/ThemePalette.swift Sources/PomodoroNonna/Insights.swift Sources/PomodoroNonna/DeepDiveAnalytics.swift Sources/PomodoroNonna/WeeklyTotals.swift Sources/PomodoroNonna/PeakHours.swift Sources/PomodoroNonna/FocusAverages.swift Sources/PomodoroNonna/TaskSwitch.swift Sources/PomodoroNonna/BreakAdvisor.swift Tests/TaskSwitchCheck/main.swift -o .build/checks/task-switch-check
 .build/checks/task-switch-check
+swiftc Sources/PomodoroNonna/WidgetPacking.swift Tests/PackingCheck/main.swift -o .build/checks/packing-check
+.build/checks/packing-check
 ```
 
 ## Architecture
@@ -217,6 +221,9 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sou
 - `WeeklyTotals.swift`: focus per calendar week for the Hours by week chart in Progress
 - `ScreenGlow.swift`: the silent end-of-block glow around every screen
 - `PeakHours.swift`: when you focus best, hour by hour
+- `FocusSummary.swift`: your focus in a few plain sentences (checked by Tests/AnalyticsCheck)
+- `WidgetPacking.swift`: lays out the Progress board so widgets line up (checked by Tests/PackingCheck)
+- `BestStudyTime.swift`: the best weekday, start time and daily amount of focus, and whether each lead is more than luck (checked by Tests/AnalyticsCheck)
 - `ListCompletion.swift` and `CompletingField.swift`: finishing a list name as you type (Tab takes it), and the matching lists with a delete button under New list (the pure part is checked by Tests/ListCompletionCheck)
 - `OvertimeReminder.swift`: when the overtime chime and glow are due, including the 30-second stage (checked by Tests/OvertimeReminderCheck)
 - `FocusAverages.swift`: averages and personal bests for the Averages and Records widgets
@@ -267,6 +274,9 @@ swiftc Sources/PomodoroNonna/Models.swift Sources/PomodoroNonna/Awards.swift Sou
 - `FocusCanvasView.swift`: local text, pasted images, captions, resizing, and ordering
 - `CinematicMode.swift`: full-screen Cinema scene, with Core Animation backdrop and minute tape
 - `CelebrationMode.swift`: end-of-sitting confetti and stats breakdown
+- `FocusQualityScale.swift`: focus quality as one big word over the five-step rating scale
+- `BreakAdvisor.swift`: break lengths learned from how the next block goes, reasons for rough blocks, and the hardest task at the best hours (checked by Tests/AdaptiveCheck)
+- `BreakViews.swift`: the reason and buttons on a break, and the suggestions after a rough block
 - `FocusPlan.swift`: the focus plan engine (ladder, evidence-based levelling, phases, metrics, rules, break menu)
 - `FocusScience.swift`: the citations behind the plan and the limits of the evidence
 - `FocusPlanView.swift`: Progress → Your plan and its questionnaire

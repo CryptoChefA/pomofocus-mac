@@ -184,6 +184,10 @@ private struct RingSweep: View, @preconcurrency Animatable {
         let turn = min(1, max(0, progress))
         ZStack {
             if turn > 0.0005 {
+                // The rounded start, under the sweep so none of it shows through the end.
+                if turn > 0.97 {
+                    Circle().fill(colors.0).frame(width: width, height: width).offset(y: -radius)
+                }
                 Circle()
                     .trim(from: 0, to: turn)
                     .stroke(AngularGradient(colors: [colors.0, colors.1], center: .center,
@@ -192,13 +196,11 @@ private struct RingSweep: View, @preconcurrency Animatable {
                     .rotationEffect(.degrees(-90))
                 // Near a full turn the end lies over the start, with a little shade under it.
                 if turn > 0.97 {
-                    Circle().fill(colors.0).frame(width: width, height: width).offset(y: -radius)
-                        .opacity(turn < 1 ? 1 : 0)
                     Circle().fill(colors.1)
                         .frame(width: width, height: width)
                         .shadow(color: .black.opacity(0.45), radius: width * 0.16, x: width * 0.14)
                         // Only the half ahead of the end, so no edge shows on the ring behind it.
-                        .mask { Rectangle().frame(width: width * 2, height: width).offset(x: width - 0.5) }
+                        .mask { Rectangle().frame(width: width * 2, height: width).offset(x: width - 1.5) }
                         .offset(y: -radius)
                         .rotationEffect(.degrees(360 * turn))
                 }
@@ -217,15 +219,18 @@ struct RingStack: View {
     /// The ring under the pointer; the other two dim.
     var spot: Int?
 
-    private func strength(_ ring: Int) -> Double { spot == nil || spot == RingHover.all || spot == ring ? 1 : 0.35 }
+    /// Dims by darkening each colour, not by fading it: a faded ring past 97% shows its start
+    /// through its end.
+    private func strength(_ ring: Int) -> Color { Color(white: (spot == nil || spot == RingHover.all || spot == ring ? 1 : 0.35) * brightness) }
+    var brightness = 1.0
 
     var body: some View {
         let step = width + gap
         ZStack {
             RingTracks(outer: outer, width: width, gap: gap).equatable()
-            RingSweep(progress: values.block, radius: outer, width: width, colors: RingValues.outerColors).opacity(strength(0))
-            RingSweep(progress: values.goal, radius: outer - step, width: width, colors: RingValues.middleColors).opacity(strength(1))
-            RingSweep(progress: values.rounds, radius: outer - 2 * step, width: width, colors: RingValues.innerColors).opacity(strength(2))
+            RingSweep(progress: values.block, radius: outer, width: width, colors: RingValues.outerColors).colorMultiply(strength(0))
+            RingSweep(progress: values.goal, radius: outer - step, width: width, colors: RingValues.middleColors).colorMultiply(strength(1))
+            RingSweep(progress: values.rounds, radius: outer - 2 * step, width: width, colors: RingValues.innerColors).colorMultiply(strength(2))
         }
     }
 }
@@ -258,8 +263,7 @@ struct RingsDial: View {
         ZStack {
             // Never changes, so SwiftUI keeps it as it is between frames.
             RingsDialFace()
-            RingStack(values: values, outer: 111, width: 22, gap: 3, spot: hover?.spot)
-                .opacity(isActive ? 1 : 0.85)
+            RingStack(values: values, outer: 111, width: 22, gap: 3, spot: hover?.spot, brightness: isActive ? 1 : 0.85)
             // The hand follows the outer ring.
             ZStack {
                 Capsule().fill(RingValues.hand).frame(width: 2, height: 142).offset(y: -71)

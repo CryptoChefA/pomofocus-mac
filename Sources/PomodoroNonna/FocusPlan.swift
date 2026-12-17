@@ -154,6 +154,8 @@ struct FocusPlan: Codable, Equatable, Sendable {
         let minutes = level.focusMinutes
         let started = sessions.filter {
             $0.startedAt >= levelStartedAt && $0.plannedSeconds >= minutes * 60 - 30 && $0.plannedSeconds > 0
+                // Someone else cutting in isn't a sign the length is wrong.
+                && $0.roughReason != .interrupted
         }
         // A block rated Scattered or Restless was sat through, not held, so it doesn't count
         // as full; one rated Flow counts twice toward the blocks needed to climb.
@@ -222,8 +224,10 @@ struct FocusPlan: Codable, Equatable, Sendable {
     // MARK: Within the day
 
     /// A block that went badly: given up on, cut well short, or rated Scattered or
-    /// Restless. A start abandoned within a minute is a misclick, not a struggle.
+    /// Restless. A start abandoned within a minute is a misclick, not a struggle, and an
+    /// interruption came from outside.
     static func wasRough(_ block: FocusSession) -> Bool {
+        if block.roughReason == .interrupted { return false }
         if block.outcome == .abandoned { return block.focusedSeconds >= 60 }
         if block.plannedSeconds > 0, block.focusedSeconds * 4 < block.plannedSeconds * 3 { return true }
         return (block.focusRating ?? 3) <= 2
@@ -236,38 +240,64 @@ struct FocusPlan: Codable, Equatable, Sendable {
         let today = FocusSession.mergedBlocks(sessions)
             .filter { calendar.isDate($0.startedAt, inSameDayAs: now) && $0.startedAt < now }
             .sorted { $0.startedAt < $1.startedAt }
-        let rough = today.reversed().prefix { Self.wasRough($0) }.count
+        // Work that was too hard needs a smaller first step, not a shorter block.
+        let rough = today.reversed().prefix { Self.wasRough($0) }.filter { $0.roughReason != .tooHard }.count
         return 5 * min(2, rough)
     }
 
+    /// Minutes off the day's first block after an unpleasant check-in: five for slightly, ten
+    /// for worse. Only the first, so low days don't turn into short blocks for good.
+    func moodEasing(_ mood: Int?, sessions: [FocusSession], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard let mood, mood <= 3 else { return 0 }
+        let started = sessions.contains {
+            calendar.isDate($0.startedAt, inSameDayAs: now) && $0.startedAt < now && $0.focusedSeconds >= 5 * 60
+        }
+        return started ? 0 : mood == 3 ? 5 : 10
+    }
+
     /// The next focus block's length: the warm-up on the way back from time away, or the
-    /// plan's level, eased after a rough block today. Never under ten minutes.
-    func nextFocusMinutes(sessions: [FocusSession], now: Date = Date(), calendar: Calendar = .current) -> Int {
-        let base = reentry(sessions: sessions, now: now, calendar: calendar)?.warmupMinutes ?? level.focusMinutes
+    /// plan's level, eased after a rough block today or a low check-in. Never under ten minutes.
+    func nextFocusMinutes(sessions: [FocusSession], mood: Int? = nil, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let base = min(reentry(sessions: sessions, now: now, calendar: calendar)?.warmupMinutes ?? level.focusMinutes,
+                       level.focusMinutes - moodEasing(mood, sessions: sessions, now: now, calendar: calendar))
         return max(min(10, base), base - easing(sessions: sessions, now: now, calendar: calendar))
     }
 
     /// The next focus block's length when Settings asks for `setting` minutes. The setting
     /// wins, longer or shorter than the plan's level; the plan only trims it for a while,
     /// after a rough block or days away, by as much as it would trim its own level.
-    func focusMinutes(setting: Int, sessions: [FocusSession], now: Date = Date(), calendar: Calendar = .current) -> Int {
-        let trim = max(0, level.focusMinutes - nextFocusMinutes(sessions: sessions, now: now, calendar: calendar))
+    func focusMinutes(setting: Int, sessions: [FocusSession], mood: Int? = nil, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let trim = max(0, level.focusMinutes - nextFocusMinutes(sessions: sessions, mood: mood, now: now, calendar: calendar))
         guard trim > 0 else { return setting }
         return max(min(10, setting), setting - trim)
     }
 
-    /// A block that took a lot: kept going well past its end, or broken up by pauses.
-    static func wasDemanding(_ block: FocusSession) -> Bool {
-        let pauses = max(0, (block.activeIntervals?.count ?? 1) - 1)
-        return block.focusedSeconds >= block.plannedSeconds + 10 * 60 || pauses >= 3 || block.pausedSeconds >= 5 * 60
+    /// What earns a longer break: working well past the bell, being tired, or a block that felt
+    /// rough for no stated reason, since tired directed attention needs real rest to recover
+    /// (Kaplan, 1995; Albulescu et al., 2022). Pausing a lot or stopping early doesn't, or the
+    /// longer break would reward them.
+    static func breakExtra(after block: FocusSession?) -> BreakAdvice.Extra? {
+        guard let block else { return nil }
+        switch block.roughReason {
+        case .tired: return .tired
+        case .distracted, .tooHard, .interrupted: return nil
+        case nil: break
+        }
+        if let rating = block.focusRating, rating <= 2 { return .rough }
+        return block.focusedSeconds >= block.plannedSeconds + 10 * 60 ? .ranOver : nil
     }
 
-    /// The break after `block`: five minutes longer when the block was demanding or rough,
-    /// since tired directed attention needs real rest to recover (Kaplan, 1995; Albulescu
-    /// et al., 2022).
-    func breakMinutes(after block: FocusSession?) -> Int {
-        guard let block, Self.wasDemanding(block) || Self.wasRough(block) else { return level.breakMinutes }
-        return level.breakMinutes + 5
+    /// The next short break: a third of the block, or the length learned from past breaks, and
+    /// five minutes more when the block before it called for it.
+    func breakAdvice(sessions: [FocusSession], breaks: [BreakSession], learns: Bool, limits: ClosedRange<Int>,
+                     now: Date = Date(), calendar: Calendar = .current) -> BreakAdvice {
+        let extra = Self.breakExtra(after: FocusSession.mergedBlocks(sessions).last)
+        guard learns else { return BreakAdvice(base: level.breakMinutes, basis: .rule, extra: extra, focusMinutes: level.focusMinutes) }
+        let trials = BreakLearner.trials(focusMinutes: level.focusMinutes, sessions: sessions, breaks: breaks, now: now, calendar: calendar)
+        // Lengths are only compared after ordinary blocks.
+        let learned = BreakLearner.length(rule: level.breakMinutes, focusMinutes: level.focusMinutes, limits: limits,
+                                          trials: trials, mayTry: extra == nil)
+        return BreakAdvice(base: learned.minutes, basis: learned.basis, extra: extra, focusMinutes: level.focusMinutes)
     }
 
     /// True when yesterday had no focus but the days before did. Missing one day barely
@@ -474,8 +504,8 @@ struct FocusPlan: Codable, Equatable, Sendable {
         sources: [.proximalGoals, .goalSetting, .selfEfficacy])
 
     static let breakGuidance = PlanGuidance(
-        title: "Why breaks are a third of the block",
-        detail: "Holding attention is hard work and fades without rest. Regular breaks restore it for the next block.",
+        title: "Why breaks start at a third of the block",
+        detail: "Holding attention is hard work and fades without rest. From there the length moves toward what your next blocks go best after.",
         sources: [.vigilanceWork, .breaksVigilance, .microBreaks])
 }
 

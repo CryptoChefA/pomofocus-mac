@@ -39,7 +39,8 @@ struct ResetSheet: View {
         switch model.breakSuggestion?.kind {
         case .some(.move): return .walk
         case .some(.unload): return .brainDump
-        case .some(.callIt): return .rest
+        case .some(.callIt), .some(.rest): return .rest
+        case .some(.blockSites), .some(.smallStep): return .oneMinute
         case .none:
             let today = FocusSession.mergedBlocks(model.sessions.filter { Calendar.current.isDateInToday($0.startedAt) })
                 .sorted { $0.startedAt < $1.startedAt }
@@ -145,17 +146,19 @@ struct ResetSheet: View {
 /// On the break after a rough block: one line from the coach and the way into Reset.
 struct ResetNudge: View {
     let text: String
+    var icon = "wind"
+    var action = "Reset…"
     let onOpen: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "wind")
+            Image(systemName: icon)
                 .foregroundStyle(NonnaTheme.sage)
             Text(text)
                 .font(.system(size: 13, weight: .medium))
             Spacer()
-            Button("Reset…", action: onOpen)
+            Button(action, action: onOpen)
                 .buttonStyle(NonnaButtonStyle(color: NonnaTheme.sage))
             Button(action: onDismiss) {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))

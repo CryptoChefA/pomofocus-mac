@@ -34,6 +34,7 @@ enum WidgetSize: String, Codable, CaseIterable, Identifiable {
 }
 
 enum StatWidget: String, Codable, CaseIterable, Identifiable {
+    case summary
     case today, thisWeek, plan, focusScore, mood, peakHours, streak
     case focusTotal, completed, daysUsed, breakTime, breakOvertime
     case dailyFocus, hoursByWeek, timeByList, consistency
@@ -51,6 +52,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .plan: "Your plan"
         case .focusScore: "Focus score"
         case .mood: "Mood"
+        case .summary: "Summary"
         case .peakHours: "Peak hours"
         case .streak: "Streak"
         case .focusTotal: "Focus time"
@@ -82,6 +84,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .plan: "Your block length and level"
         case .focusScore: "Today's score out of 100"
         case .mood: "Today's check-in and recent days"
+        case .summary: "Your focus in plain words"
         case .peakHours: "When you focus best"
         case .streak: "Days in a row"
         case .focusTotal: "All your focus time"
@@ -114,6 +117,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .plan: "Your block length and level. It goes up as you finish blocks and steps back after rough ones."
         case .focusScore: "One number out of 100 for how today's blocks went. Green from 70, red under 50."
         case .mood: "Today's check-in and your last few days. Look for days when mood and focus drop together."
+        case .summary: "Your last few weeks in a few sentences, with your best time to study and one thing to try."
         case .peakHours: "The hours you finish the most blocks and rate them highest. Put your hardest work there."
         case .streak: "Days in a row with some focus. Click it to see your rhythm over 7, 30 or 90 days."
         case .focusTotal: "All your focus time, including time past the bell. Click it for the last 7, 30 or 90 days."
@@ -145,6 +149,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .plan: "figure.stairs"
         case .focusScore: "gauge.with.dots.needle.67percent"
         case .mood: "heart.text.square"
+        case .summary: "text.alignleft"
         case .peakHours: "clock"
         case .streak: "flame.fill"
         case .focusTotal: "hourglass"
@@ -175,6 +180,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
             [.small, .medium]
         case .focusScore: [.small, .medium, .extraLarge]
         case .mood: [.small, .medium, .extraLarge]
+        case .summary: [.large, .extraLarge]
         case .peakHours: [.medium, .extraLarge]
         case .dailyFocus, .hoursByWeek: [.medium, .large, .extraLarge]
         case .timeByList: [.medium, .large]
@@ -193,7 +199,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
     func isFullCard(at size: WidgetSize) -> Bool {
         switch self {
         case .dailyFocus, .hoursByWeek, .timeByList: size != .medium
-        case .consistency, .trends, .rhythm, .quality, .breaks: true
+        case .summary, .consistency, .trends, .rhythm, .quality, .breaks: true
         case .focusScore, .mood, .peakHours: size == .extraLarge
         default: false
         }
@@ -226,6 +232,7 @@ struct StatDashboard: Codable, Identifiable, Equatable {
     static var defaults: [StatDashboard] {
         [
             StatDashboard(name: "Overview", widgets: [
+                .init(kind: .summary, size: .extraLarge),
                 .init(kind: .rank, size: .medium), .init(kind: .countdowns, size: .medium),
                 .init(kind: .thisWeek, size: .medium), .init(kind: .plan, size: .medium),
                 .init(kind: .today, size: .small), .init(kind: .streak, size: .small),
@@ -253,6 +260,7 @@ struct StatDashboard: Codable, Identifiable, Equatable {
     /// charts from recent days out to the whole year.
     static var everything: StatDashboard {
         StatDashboard(name: "Everything", widgets: [
+            .init(kind: .summary, size: .extraLarge),
             .init(kind: .rank, size: .medium), .init(kind: .countdowns, size: .medium),
             .init(kind: .today, size: .small), .init(kind: .thisWeek, size: .medium), .init(kind: .focusScore, size: .small),
             .init(kind: .focusTotal, size: .small), .init(kind: .completed, size: .small),
@@ -313,8 +321,13 @@ final class DashboardStore {
            !list.contains(where: { $0.widgets.contains { $0.kind == .rank } }) {
             list[0].widgets.insert(PlacedWidget(kind: .rank, size: .medium), at: 0)
         }
-        dashboards = list
         let stored = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init)
+        // The summary arrived in 0.29. It goes on top of the dashboard you were last on.
+        if saved != nil, !added.contains("summary"), !list.isEmpty,
+           !list.contains(where: { $0.widgets.contains { $0.kind == .summary } }) {
+            list[list.firstIndex { $0.id == stored } ?? 0].widgets.insert(PlacedWidget(kind: .summary, size: .extraLarge), at: 0)
+        }
+        dashboards = list
         selectedID = list.contains { $0.id == stored } ? stored! : list[0].id
         // The defaults get new ids each time they're made, so keep the first set.
         if saved != list { save() }
@@ -322,6 +335,7 @@ final class DashboardStore {
         added.insert("everything")
         added.insert("countdowns")
         added.insert("rank")
+        added.insert("summary")
         UserDefaults.standard.set(Array(added), forKey: Self.addedKey)
     }
 
@@ -366,50 +380,6 @@ final class DashboardStore {
     }
 }
 
-// MARK: - Packing
-
-/// Where a widget sits on the grid, in cells.
-struct GridSlot: Equatable {
-    var column: Int
-    var row: Int
-    var columns: Int
-    var rows: Int
-}
-
-enum WidgetPacking {
-    /// Each widget, in order, takes the first place it fits, scanning rows top to bottom,
-    /// so a small widget later in the list fills a gap left beside a bigger one.
-    /// Rows are counted in `steps` per widget row, so a card that is a little taller than
-    /// its size takes a little more room, not a whole row. `rows` holds the height, in
-    /// steps, of cards measured to fit their content, taller or shorter than their size.
-    static func pack(_ widgets: [PlacedWidget], columns: Int, rows: [UUID: Int] = [:], steps: Int = 1) -> [UUID: GridSlot] {
-        var taken: [[Bool]] = []
-        var slots: [UUID: GridSlot] = [:]
-        func free(_ row: Int, _ column: Int, _ width: Int, _ height: Int) -> Bool {
-            for r in row..<(row + height) {
-                guard r < taken.count else { continue }
-                for c in column..<(column + width) where taken[r][c] { return false }
-            }
-            return true
-        }
-        for widget in widgets {
-            let width = min(widget.size.columns, columns)
-            let height = max(1, rows[widget.id] ?? widget.size.rows * steps)
-            var row = 0
-            search: while true {
-                for column in 0...(columns - width) where free(row, column, width, height) {
-                    while taken.count < row + height { taken.append(Array(repeating: false, count: columns)) }
-                    for r in row..<(row + height) { for c in column..<(column + width) { taken[r][c] = true } }
-                    slots[widget.id] = GridSlot(column: column, row: row, columns: width, rows: height)
-                    break search
-                }
-                row += 1
-            }
-        }
-        return slots
-    }
-}
-
 // MARK: - Board
 
 struct DashboardBoard: View {
@@ -423,6 +393,8 @@ struct DashboardBoard: View {
     @State private var dragOrigin: CGPoint = .zero
     @State private var dragOffset: CGSize = .zero
     @State private var lastSwap: UUID?
+    /// Where the pointer was at the last swap. The next one waits until it has moved on.
+    @State private var lastSwapPoint: CGPoint?
     /// The widget whose corner is being dragged, and the size under the pointer.
     @State private var resizing: UUID?
     @State private var resizeSize: CGSize = .zero
@@ -441,8 +413,8 @@ struct DashboardBoard: View {
 
     static let gap: CGFloat = 14
     static let rowHeight: CGFloat = 168
-    /// The board is laid out in quarter rows, so tall cards don't leave empty space.
-    static let steps = 4
+    /// The board is laid out in twelfths of a row, so a tall card takes only the room it needs.
+    static let steps = 12
     private static var stepHeight: CGFloat { (rowHeight + gap) / CGFloat(steps) }
 
     /// Four columns when there's room, two in a half-screen window, one when very narrow.
@@ -589,13 +561,19 @@ struct DashboardBoard: View {
 
     // MARK: Grid
 
+    private func pack(_ widgets: [PlacedWidget], measured: [UUID: Int]) -> [UUID: GridSlot] {
+        WidgetPacking.pack(widgets.map {
+            WidgetPacking.Item(id: $0.id, columns: $0.size.columns, rows: measured[$0.id] ?? $0.size.rows * Self.steps)
+        }, columns: columns, steps: Self.steps)
+    }
+
     private var board: some View {
         // A measured height only applies to the full chart sizes; at a smaller size the old
         // measurement would keep the box tall.
         let measured = neededRows.filter { id, _ in
             widgets.first { $0.id == id }.map { $0.kind.isFullCard(at: $0.size) } ?? false
         }
-        let slots = WidgetPacking.pack(widgets, columns: columns, rows: measured, steps: Self.steps)
+        let slots = pack(widgets, measured: measured)
         let rows = slots.values.map { $0.row + $0.rows }.max() ?? 0
         let height = rows == 0 ? 0 : CGFloat(rows) * Self.stepHeight - Self.gap
         // The board takes the width it's given and the widgets are drawn over it. Sized by
@@ -638,7 +616,8 @@ struct DashboardBoard: View {
                         .zIndex(isDragged ? 1 : 0)
                         // Ahead of the buttons inside a widget, so moving the pointer picks the
                         // widget up straight away; a click without moving still reaches them.
-                        .highPriorityGesture(dragGesture(widget, rect: rect, slots: slots))
+                        // Only while editing: otherwise a click that slips moves your dashboard.
+                        .highPriorityGesture(dragGesture(widget, rect: rect, slots: slots), including: editing ? .all : .subviews)
                     if resizing == widget.id {
                         resizePreview(widget, rect: rect, measured: measured)
                             .zIndex(2)
@@ -832,7 +811,7 @@ struct DashboardBoard: View {
         if let index = trial.firstIndex(where: { $0.id == widget.id }) { trial[index].size = size }
         var rows = measured
         rows[widget.id] = nil
-        let snapped = WidgetPacking.pack(trial, columns: columns, rows: rows, steps: Self.steps)[widget.id].map(frame) ?? rect
+        let snapped = pack(trial, measured: rows)[widget.id].map(frame) ?? rect
         let free = CGRect(x: resizeFromLeading ? rect.maxX - resizeSize.width : rect.minX, y: rect.minY,
                           width: resizeSize.width, height: resizeSize.height)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -876,6 +855,7 @@ struct DashboardBoard: View {
                     dragging = widget.id
                     dragOrigin = rect.origin
                     lastSwap = nil
+                    lastSwapPoint = nil
                 }
                 // The held widget follows the pointer exactly, with no animation in the way.
                 var still = Transaction()
@@ -883,14 +863,21 @@ struct DashboardBoard: View {
                 withTransaction(still) { dragOffset = value.translation }
                 // Over another widget: take its place. Wait until the pointer leaves the one
                 // just swapped with, so two widgets of different sizes don't flicker back and forth.
+                // It also has to be well inside the other widget, so brushing an edge on the way
+                // past doesn't reshuffle the board.
                 let target = widgets.first { other in
-                    other.id != widget.id && slots[other.id].map { frame($0).contains(value.location) } == true
+                    other.id != widget.id && slots[other.id].map { slot in
+                        let area = frame(slot)
+                        return area.insetBy(dx: min(40, area.width * 0.15), dy: min(40, area.height * 0.15)).contains(value.location)
+                    } == true
                 }
                 guard let target else { lastSwap = nil; return }
+                if let point = lastSwapPoint, hypot(value.location.x - point.x, value.location.y - point.y) < 36 { return }
                 guard target.id != lastSwap,
                       let from = widgets.firstIndex(where: { $0.id == widget.id }),
                       let to = widgets.firstIndex(where: { $0.id == target.id }) else { return }
                 lastSwap = target.id
+                lastSwapPoint = value.location
                 // The others slide out of the way.
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.12)) {
                     setWidgets { list in
@@ -1066,7 +1053,8 @@ private struct WidgetPanel: View {
         .padding(.top, 26)
         .frame(width: 320)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(NonnaTheme.sunken.opacity(0.55))
+        // Solid, since in a narrow window it sits over the board.
+        .background { NonnaTheme.paper.overlay(NonnaTheme.sunken.opacity(0.55)).ignoresSafeArea() }
         .overlay(alignment: .leading) {
             Rectangle().fill(NonnaTheme.line).frame(width: 0.8)
         }
@@ -1079,7 +1067,8 @@ private struct WidgetPanelItem: View {
     @State private var hovering = false
 
     /// The preview is the real widget at its starting size, scaled to the panel.
-    private static let previewWidth: CGFloat = 284
+    /// The panel's 320, less its margins and this card's padding.
+    private static let previewWidth: CGFloat = 264
     private static let unit: CGFloat = 200
 
     var body: some View {
@@ -1245,6 +1234,7 @@ struct StatWidgetView: View {
             case .plan: plan
             case .focusScore: focusScore
             case .mood: mood
+            case .summary: full(FocusSummaryCard())
             case .peakHours: peakHours
             case .streak: streak
             case .focusTotal, .completed, .daysUsed, .breakTime, .breakOvertime: metric
@@ -1519,9 +1509,9 @@ struct StatWidgetView: View {
                 if peak.hasEnoughData, let best = peak.best {
                     value("\(best.start.clockHourLabel) to \(best.end.clockHourLabel)", size: 24)
                     caption(peak.hardest.map { "Toughest: \($0.start.clockHourLabel) to \($0.end.clockHourLabel)" } ?? "Your best two hours")
-                } else if peak.hasEnoughData, let hardest = peak.hardest {
-                    value("\(hardest.start.clockHourLabel) to \(hardest.end.clockHourLabel)", size: 24)
-                    caption("Your weakest two hours")
+                } else if peak.hasEnoughData, let top = peak.top {
+                    value("\(top.start.clockHourLabel) to \(top.end.clockHourLabel)", size: 24)
+                    caption("Slightly ahead, not a clear lead yet")
                 } else if peak.hasEnoughData {
                     caption("No two hours stand out yet. \(peak.blockCount) blocks so far.")
                 } else {

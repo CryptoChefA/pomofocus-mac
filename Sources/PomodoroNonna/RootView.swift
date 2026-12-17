@@ -124,6 +124,9 @@ struct RootView: View {
         .onChange(of: model.focusScreenRequest) { _, _ in
             withAnimation(reduceMotion ? nil : NonnaMotion.page) { selection = .focus }
         }
+        .onChange(of: model.settingsScreenRequest) { _, _ in
+            withAnimation(reduceMotion ? nil : NonnaMotion.page) { selection = .settings }
+        }
         .onChange(of: model.resetScreenRequest) { _, _ in
             model.showsResetSheet = true
         }

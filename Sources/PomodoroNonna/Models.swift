@@ -150,6 +150,29 @@ struct ActivityInterval: Codable, Hashable, Sendable {
     }
 }
 
+/// What got in the way of a block that felt rough, asked in one tap after rating it.
+enum RoughReason: String, Codable, CaseIterable, Sendable {
+    case tired, distracted, tooHard, interrupted
+
+    var title: String {
+        switch self {
+        case .tired: "I was tired"
+        case .distracted: "I got distracted"
+        case .tooHard: "The work was too hard"
+        case .interrupted: "I was interrupted"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .tired: "Tired"
+        case .distracted: "Distracted"
+        case .tooHard: "Work too hard"
+        case .interrupted: "Interrupted"
+        }
+    }
+}
+
 struct FocusSession: Identifiable, Codable, Hashable, Sendable {
     var id: UUID = UUID()
     var taskID: UUID?
@@ -163,6 +186,8 @@ struct FocusSession: Identifiable, Codable, Hashable, Sendable {
     var plannedSeconds: Int
     var outcome: SessionOutcome
     var focusRating: Int?
+    /// Why it felt rough, if it did and you said.
+    var roughReason: RoughReason? = nil
     var attachments: [SessionImageAttachment]? = nil
     var activeIntervals: [ActivityInterval]? = nil
     /// The to-do this block was for, if any.
@@ -195,6 +220,7 @@ extension FocusSession {
                 merged.activeIntervals = (merged.activeIntervals ?? []) + (session.activeIntervals ?? [])
                 merged.outcome = session.outcome
                 merged.focusRating = session.focusRating ?? merged.focusRating
+                merged.roughReason = session.roughReason ?? merged.roughReason
                 result[index] = merged
             } else {
                 indexByBlock[block] = result.count
@@ -270,6 +296,13 @@ struct NonnaSettings: Codable, Equatable, Sendable {
     var showsPacks = true
     /// Offers a short first block after days away.
     var offersWarmup = true
+    /// With a focus plan: adjust the short break to what your next blocks go best after,
+    /// between these two lengths.
+    var learnsBreaks = true
+    var shortestBreak = 5
+    var longestBreak = 25
+    /// With a focus plan: an unpleasant check-in makes the day's first block shorter.
+    var moodSetsFirstBlock = true
     /// The timer's chime and the emblem's colours, as `PackItem` ids. Empty for the bell and
     /// the rank's own colours.
     var chimeID = ""
@@ -306,6 +339,7 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         case celebrateSessions, themeID, customTheme, hasCompletedOnboarding
         case pauseWhenAway, awayMinutes, rateFocus, savedThemes, celebrationStyle, simpleTasks
         case resetCaptions, resetAmbience, showsRanks, showsPacks, offersWarmup, chimeID, emblemID
+        case learnsBreaks, shortestBreak, longestBreak, moodSetsFirstBlock
         case menuBarStyle, menuBarColor, menuBarShowsTime, menuBarIconTemplate, menuBarText, screenGlow
     }
 
@@ -342,6 +376,10 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         // One switch used to cover both, so packs start out the way ranks were left.
         showsPacks = try values.decodeIfPresent(Bool.self, forKey: .showsPacks) ?? showsRanks
         offersWarmup = try values.decodeIfPresent(Bool.self, forKey: .offersWarmup) ?? true
+        learnsBreaks = try values.decodeIfPresent(Bool.self, forKey: .learnsBreaks) ?? true
+        shortestBreak = try values.decodeIfPresent(Int.self, forKey: .shortestBreak) ?? 5
+        longestBreak = try values.decodeIfPresent(Int.self, forKey: .longestBreak) ?? 25
+        moodSetsFirstBlock = try values.decodeIfPresent(Bool.self, forKey: .moodSetsFirstBlock) ?? true
         chimeID = try values.decodeIfPresent(String.self, forKey: .chimeID) ?? ""
         emblemID = try values.decodeIfPresent(String.self, forKey: .emblemID) ?? ""
         pauseWhenAway = try values.decodeIfPresent(Bool.self, forKey: .pauseWhenAway) ?? true
@@ -370,6 +408,10 @@ struct NonnaSettings: Codable, Equatable, Sendable {
         try values.encode(showsRanks, forKey: .showsRanks)
         try values.encode(showsPacks, forKey: .showsPacks)
         try values.encode(offersWarmup, forKey: .offersWarmup)
+        try values.encode(learnsBreaks, forKey: .learnsBreaks)
+        try values.encode(shortestBreak, forKey: .shortestBreak)
+        try values.encode(longestBreak, forKey: .longestBreak)
+        try values.encode(moodSetsFirstBlock, forKey: .moodSetsFirstBlock)
         try values.encode(chimeID, forKey: .chimeID)
         try values.encode(emblemID, forKey: .emblemID)
         try values.encode(pauseWhenAway, forKey: .pauseWhenAway)

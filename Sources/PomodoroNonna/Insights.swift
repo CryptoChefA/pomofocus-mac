@@ -27,6 +27,54 @@ enum InsightsRange: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// How good your focus was, from how you rated each block, on the scale you rate with.
+struct FocusQuality: Equatable, Sendable {
+    static let words = ["Scattered", "Restless", "Steady", "Focused", "Flow"]
+    static func word(for rating: Double) -> String { words[min(4, max(0, Int(rating.rounded()) - 1))] }
+
+    /// 1...5.
+    let average: Double
+    let ratedCount: Int
+    let ratedSeconds: Int
+    /// Time in blocks rated Focused or Flow.
+    let goodSeconds: Int
+    let days: Int?
+    /// The average of the same number of days before, when enough blocks were rated then.
+    let previous: Double?
+
+    var word: String { Self.word(for: average) }
+
+    /// Fewer rated blocks than this say more about one good or bad day than about you.
+    static let minimumBlocks = 5
+
+    static func calculate(sessions: [FocusSession], days: Int?, now: Date = Date(), calendar: Calendar = .current) -> FocusQuality? {
+        let rated = FocusSession.mergedBlocks(sessions).filter { $0.focusRating != nil && $0.focusedSeconds > 0 && $0.startedAt <= now }
+        func average(_ blocks: [FocusSession]) -> Double? {
+            blocks.count < minimumBlocks ? nil : Double(blocks.reduce(0) { $0 + ($1.focusRating ?? 0) }) / Double(blocks.count)
+        }
+        let today = calendar.startOfDay(for: now)
+        let start = days.flatMap { calendar.date(byAdding: .day, value: 1 - $0, to: today) } ?? .distantPast
+        let before = days.flatMap { calendar.date(byAdding: .day, value: 1 - 2 * $0, to: today) }
+        let current = rated.filter { $0.startedAt >= start }
+        guard let value = average(current) else { return nil }
+        return FocusQuality(
+            average: value,
+            ratedCount: current.count,
+            ratedSeconds: current.reduce(0) { $0 + $1.focusedSeconds },
+            goodSeconds: current.filter { ($0.focusRating ?? 0) >= 4 }.reduce(0) { $0 + $1.focusedSeconds },
+            days: days,
+            previous: before.flatMap { before in average(rated.filter { $0.startedAt >= before && $0.startedAt < start }) }
+        )
+    }
+
+    /// "Better than the 7 days before", once there's something to compare with.
+    var trend: String? {
+        guard let previous, let days else { return nil }
+        let change = average - previous
+        return "\(change >= 0.25 ? "Better than" : change <= -0.25 ? "Lower than" : "About the same as") the \(days) days before"
+    }
+}
+
 struct HourTotal: Identifiable, Equatable, Sendable {
     let hour: Int
     let seconds: Int
@@ -84,10 +132,13 @@ struct InsightsSnapshot: Equatable, Sendable {
 
     // Focus quality
     let averageRating: Double?
+    let quality: FocusQuality?
     let ratedCount: Int
     let completionRate: Double?
     let averagePausedSeconds: Int
     let taskRatings: [TaskRating]
+    /// Why rough blocks went wrong, most common first.
+    let roughReasons: [ReasonCount]
 
     // Breaks and overtime
     let breakSeconds: Int
@@ -98,6 +149,9 @@ struct InsightsSnapshot: Equatable, Sendable {
     let averageFocusOvertimeSeconds: Int
     let overtimeTrend: [OvertimePoint]
     let overtimeTrendIsWeekly: Bool
+    /// The typical minutes between a break's end and the next block, and the breaks behind it.
+    let returnMinutes: Int?
+    let returnCount: Int
 
     /// Percentage change of this week against the same span of last week.
     var weekChange: Double? {
@@ -243,6 +297,9 @@ struct InsightsSnapshot: Equatable, Sendable {
             )
         }
 
+        let late = BreakLearner.pairs(sessions: sessions, breaks: breaksInRange, days: dayCount, now: now, calendar: calendar)
+            .map { BreakLearner.minutesLate($0.rest, $0.next) }.sorted()
+
         return InsightsSnapshot(
             dayCount: dayCount,
             focusSeconds: focusSeconds,
@@ -261,10 +318,12 @@ struct InsightsSnapshot: Equatable, Sendable {
             peakHour: (peakHourEntry?.seconds ?? 0) > 0 ? peakHourEntry?.hour : nil,
             peakWeekdayLabel: (peakWeekdayEntry?.seconds ?? 0) > 0 ? peakWeekdayEntry?.label : nil,
             averageRating: rated.isEmpty ? nil : Double(ratingSum) / Double(rated.count),
+            quality: FocusQuality.calculate(sessions: counted, days: range.dayCount, now: now, calendar: calendar),
             ratedCount: rated.count,
             completionRate: inRange.isEmpty ? nil : Double(completedCount) / Double(inRange.count),
             averagePausedSeconds: inRange.isEmpty ? 0 : pausedTotal / inRange.count,
             taskRatings: taskRatings,
+            roughReasons: ReasonCount.tally(FocusSession.mergedBlocks(inRange)),
             breakSeconds: breakSeconds,
             breakCount: breaksInRange.count,
             skippedBreakCount: skipped,
@@ -272,7 +331,9 @@ struct InsightsSnapshot: Equatable, Sendable {
             averageBreakOvertimeSeconds: finishedBreaks.isEmpty ? 0 : breakOvertimeTotal / finishedBreaks.count,
             averageFocusOvertimeSeconds: completedSessions.isEmpty ? 0 : focusOvertimeTotal / completedSessions.count,
             overtimeTrend: overtimeTrend,
-            overtimeTrendIsWeekly: weekly
+            overtimeTrendIsWeekly: weekly,
+            returnMinutes: late.isEmpty ? nil : Int(late[late.count / 2].rounded()),
+            returnCount: late.count
         )
     }
 

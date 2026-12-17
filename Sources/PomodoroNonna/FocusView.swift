@@ -114,10 +114,7 @@ struct FocusView: View {
 
                     // After a rough block: one suggestion for the break, matched to how it went.
                     if let suggestion = model.breakSuggestion, suggestion.blockID != dismissedCoach {
-                        ResetNudge(text: suggestion.kind == .move ? "That block felt restless. A short walk might help."
-                                   : suggestion.kind == .unload ? "That block felt scattered. Want to empty your head?"
-                                   : "Two tough blocks in a row. Maybe take a rest.",
-                                   onOpen: { model.showsResetSheet = true }) {
+                        BreakNudge(kind: suggestion.kind) {
                             withAnimation(reduceMotion ? nil : NonnaMotion.dismiss) { dismissedCoach = suggestion.blockID }
                         }
                         .frame(maxWidth: 690)
@@ -129,6 +126,9 @@ struct FocusView: View {
                             .frame(maxWidth: 690)
                             .transition(.banner(reduceMotion: reduceMotion))
                     }
+
+                    HardTaskBanner()
+                        .frame(maxWidth: 690)
 
                     ThemeTip()
                         .frame(maxWidth: 690)
@@ -163,7 +163,7 @@ struct FocusView: View {
                     .animation(reduceMotion ? nil : NonnaMotion.quick, value: Timelapse.shared.isRecording)
             }
 
-            Divider().overlay(NonnaTheme.line)
+            Rectangle().fill(NonnaTheme.line).frame(width: 1).ignoresSafeArea()
 
             if compact {
                 TimelineRail(onExpand: toggleDrawer)
@@ -178,13 +178,13 @@ struct FocusView: View {
                     DayTimelineView(onCollapse: toggleTimeline)
                         .frame(width: 540)
                         .frame(width: timelineCollapsed ? 0 : 540, alignment: .leading)
-                        .clipped()
+                        .clipShape(SidesOnly())
                         .allowsHitTesting(!timelineCollapsed)
                         .accessibilityHidden(timelineCollapsed)
                 }
             }
         }
-        .clipped()
+        .clipShape(SidesOnly())
         .overlay(alignment: .trailing) {
             if compact && timelineDrawerOpen {
                 ZStack(alignment: .trailing) {
@@ -388,6 +388,7 @@ struct FocusView: View {
                                      isAlerting: preview == nil && isAlerting,
                                      isFlashing: preview == nil && isFlashing,
                                      preview: preview)
+                        if shownPhase != .focus { BreakLengthRow(phase: shownPhase, isPreview: preview != nil) }
                     }
 
                     timerControls
@@ -967,19 +968,43 @@ struct ReflectionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picked: Int?
+    /// Rated Scattered or Restless: one more tap says why.
+    @State private var asksWhy = false
     let session: FocusSession
 
-    private static let feelings = ["Scattered", "Restless", "Steady", "Focused", "Flow"]
+    private static let feelings = FocusQuality.words
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeading(title: model.settings.rateFocus == .everyBlock ? "How did that block feel?" : "How did this session feel?")
+                SectionHeading(title: asksWhy ? "What got in the way?"
+                               : model.settings.rateFocus == .everyBlock ? "How did that block feel?" : "How did this session feel?")
                 Label(summary, systemImage: "timer")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(NonnaTheme.secondaryInk)
             }
 
+            if asksWhy {
+                HStack(spacing: 10) {
+                    ForEach(Array(RoughReason.allCases.enumerated()), id: \.element) { index, reason in
+                        Button { model.saveReflection(rating: picked ?? 2, reason: reason) } label: {
+                            Text(reason.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 74)
+                                .padding(.horizontal, 8)
+                                .foregroundStyle(NonnaTheme.ink)
+                                .background(NonnaTheme.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(NonnaTheme.line, lineWidth: 1) }
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                        .help("\(reason.title) (⌘\(index + 1))")
+                    }
+                }
+                .transition(.opacity)
+            } else {
             // One click rates it and closes; no writing at the end of a sitting.
             HStack(spacing: 10) {
                 ForEach(Self.feelings.indices, id: \.self) { index in
@@ -1009,10 +1034,14 @@ struct ReflectionView: View {
                     .help("\(Self.feelings[index]) (⌘\(value))")
                 }
             }
+            .transition(.opacity)
+            }
 
             HStack {
                 Spacer()
-                Button("Skip") { model.skipReflection() }
+                Button("Skip") {
+                    if asksWhy, let picked { model.saveReflection(rating: picked) } else { model.skipReflection() }
+                }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(NonnaTheme.secondaryInk)
@@ -1030,7 +1059,11 @@ struct ReflectionView: View {
         // A moment to see the choice land before the sheet goes.
         Task {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 350))
-            model.saveReflection(rating: value)
+            if value <= 2 {
+                withAnimation(reduceMotion ? nil : NonnaMotion.quick) { asksWhy = true }
+            } else {
+                model.saveReflection(rating: value)
+            }
         }
     }
 
@@ -1044,6 +1077,12 @@ struct ReflectionView: View {
         guard blocks > 1 else { return total.focusDurationString }
         return "\(blocks) blocks, \(total.focusDurationString)"
     }
+}
+
+/// Crops what slides past the left and right edges, but leaves the top and bottom alone, so
+/// backgrounds still run up under the title bar.
+private struct SidesOnly: Shape {
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: 0, dy: -200)) }
 }
 
 /// The day timeline, tucked away: a slim strip on the right edge with today's total and

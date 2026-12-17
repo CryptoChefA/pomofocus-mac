@@ -234,11 +234,19 @@ check(rated.progress(sessions: scattered, calendar: calendar).completionRate == 
 rated.levelIndex = 0
 
 // Breaks that adapt.
-check(climbed.breakMinutes(after: block(0, focused: 35)) == climbed.level.breakMinutes, "a smooth block gets the usual break")
-var paused = block(0, focused: 35); paused.pausedSeconds = 6 * 60
-check(climbed.breakMinutes(after: paused) == climbed.level.breakMinutes + 5, "a block broken by long pauses earns five more minutes")
-check(climbed.breakMinutes(after: block(0, focused: 47)) == climbed.level.breakMinutes + 5, "running well past the end earns a longer break")
-check(climbed.breakMinutes(after: block(0, focused: 35, rating: 2)) == climbed.level.breakMinutes + 5, "a Restless block earns a longer break")
+check(FocusPlan.breakExtra(after: block(0, focused: 35)) == nil, "a smooth block gets the usual break")
+/// A 35-minute block split into stretches by `pauses` pauses.
+func pausedBlock(_ pauses: Int, seconds: Int) -> FocusSession {
+    var made = block(0, focused: 35)
+    made.pausedSeconds = seconds
+    made.activeIntervals = (0...pauses).map { ActivityInterval(startedAt: made.startedAt.addingTimeInterval(Double($0) * 300),
+                                                               endedAt: made.startedAt.addingTimeInterval(Double($0) * 300 + 60)) }
+    return made
+}
+check(FocusPlan.breakExtra(after: pausedBlock(1, seconds: 88 * 60)) == nil, "one long pause is time away, so the usual break")
+check(FocusPlan.breakExtra(after: pausedBlock(3, seconds: 90)) == nil, "pausing a lot earns no extra break")
+check(FocusPlan.breakExtra(after: block(0, focused: 47)) == .ranOver, "running well past the end earns a longer break")
+check(FocusPlan.breakExtra(after: block(0, focused: 35, rating: 2)) == .rough, "a Restless block earns a longer break")
 
 // How a block felt drives the plan, not only whether it ran its length.
 var feel = FocusPlan.build(from: answers, now: start)

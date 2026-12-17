@@ -256,6 +256,39 @@ let fewGreat = PeakHours.calculate(sessions: mornings + nights + dawn, now: now,
 check(fewGreat.best?.start == 9, "four perfect blocks don't beat eight good ones")
 let thin = PeakHours.calculate(sessions: Array(mornings.prefix(3)), now: now, calendar: calendar)
 check(!thin.hasEnoughData && thin.best == nil, "too few blocks to say anything")
+// Best day, time and length. Blocks on every day for eight weeks; `good` decides how each went.
+func eightWeeks(_ good: (_ weekday: Int, _ hour: Int, _ nth: Int) -> Bool) -> [FocusSession] {
+    var made: [FocusSession] = []
+    for day in 1...56 {
+        let weekday = calendar.component(.weekday, from: calendar.date(byAdding: .day, value: -day, to: now)!)
+        for (nth, hour) in [9, 10, 11, 14, 15, 16].enumerated() {
+            let well = good(weekday, hour, nth)
+            made.append(block(hour: hour, day: day, minutes: well ? 30 : 20, planned: 30,
+                              outcome: well ? .completed : .finishedEarly, rating: well ? 4 : 2))
+        }
+    }
+    return made
+}
+func studied(_ good: (Int, Int, Int) -> Bool) -> BestStudyTime? {
+    BestStudyTime.calculate(sessions: eightWeeks(good), now: now, calendar: calendar)
+}
+let wednesdays = studied { weekday, hour, _ in weekday == 4 || hour < 11 }
+check(wednesdays?.day.weekday == 4 && wednesdays?.day.isClear == true, "a day that goes better is named, clearly")
+check(wednesdays?.time.window.start == 9 && wednesdays?.time.isClear == true, "so is a time")
+let samePeak = PeakHours.calculate(sessions: eightWeeks { weekday, hour, _ in weekday == 4 || hour < 11 }, now: now, calendar: calendar)
+check(wednesdays?.time.window == samePeak.best, "the time is the one Peak hours names")
+check(wednesdays?.day.close == [], "no other day is close to it")
+let thinFriday = eightWeeks { weekday, _, nth in weekday == 4 || weekday == 6 || nth > 3 }
+    .filter { calendar.component(.weekday, from: $0.startedAt) != 6 || calendar.component(.hour, from: $0.startedAt) == 9 }
+let tied = BestStudyTime.calculate(sessions: thinFriday, now: now, calendar: calendar)
+check(tied?.day.weekday == 4, "a day with many good blocks beats one with a few (got \(String(describing: tied?.day.weekday)))")
+let tires = studied { _, _, nth in nth < 4 }
+check(tires?.length.hours == 2 && tires?.length.drops == true && tires?.length.isClear == true,
+      "focus that fades after two hours (got \(String(describing: tires?.length.hours)))")
+let same = studied { _, _, _ in true }
+check(same?.day.isClear == false && same?.time.isClear == false && same?.length.drops == false, "nothing is clear when every block goes the same")
+check(same?.factors.allSatisfy { !$0.isClear } == true, "nor is anything else")
+check(BestStudyTime.calculate(sessions: mornings + nights, now: now, calendar: calendar) == nil, "nothing to say before 20 blocks")
 check(13.clockHourLabel == "1 PM" && 0.clockHourLabel == "12 AM" && 12.clockHourLabel == "12 PM", "hour labels")
 
 // Averages and records: a 60-minute block split across two lists counts as one block.
@@ -289,5 +322,46 @@ check(records.bestDay?.seconds == 3_600, "best day")
 check(records.longestBlock?.seconds == 3_600, "the longest block joins a split block")
 check(records.blocksInADay == 1, "most blocks in a day")
 check(records.bestWeek.map { $0.seconds >= 3_600 } == true, "best week")
+
+// Focus quality on the rating scale.
+func rated(_ day: Int, _ rating: Int?, minutes: Int = 30) -> FocusSession {
+    var made = session(at: calendar.date(byAdding: .day, value: -day, to: now)!.addingTimeInterval(36_000), seconds: minutes * 60)
+    made.focusRating = rating
+    return made
+}
+let endOfDay = now.addingTimeInterval(80_000)
+check(FocusQuality.calculate(sessions: (0..<4).map { rated($0, 5) }, days: 7, now: endOfDay, calendar: calendar) == nil, "four ratings aren't enough")
+let ratedWeeks = [4, 5, 4, 2, 4].enumerated().map { rated($0.offset, $0.element) } + [rated(5, nil, minutes: 90)] + (7..<13).map { rated($0, 3) }
+let quality = FocusQuality.calculate(sessions: ratedWeeks, days: 7, now: endOfDay, calendar: calendar)
+check(quality?.word == "Focused" && quality?.ratedCount == 5, "the average names the word, and unrated blocks are left out")
+check(quality?.goodSeconds == 7_200 && quality?.ratedSeconds == 9_000, "time in good blocks")
+check(quality?.trend == "Better than the 7 days before", "against the week before: \(quality?.trend ?? "none")")
+check(FocusQuality.calculate(sessions: ratedWeeks, days: nil, now: endOfDay, calendar: calendar)?.trend == nil, "all time has nothing before it")
+check([1.0, 1.5, 2.4, 3, 4.4, 4.5, 5].map(FocusQuality.word) == ["Scattered", "Restless", "Restless", "Steady", "Focused", "Flow", "Flow"], "words follow the rating buttons")
+
+// The plain-language summary.
+let noon = now.addingTimeInterval(43_200)
+func dayAgo(_ days: Int) -> Date { calendar.date(byAdding: .day, value: -days, to: noon)!.addingTimeInterval(-7_200) }
+func summary(_ sessions: [FocusSession], _ breaks: [BreakSession] = []) -> [FocusSummary.Line.Kind: String] {
+    let lines = FocusSummary.calculate(sessions: sessions, breaks: breaks, goalMinutes: 120, now: noon, calendar: calendar).lines
+    return Dictionary(uniqueKeysWithValues: lines.map { ($0.kind, $0.text) })
+}
+func rest(_ day: Int, over: Int) -> BreakSession {
+    BreakSession(phase: .shortBreak, startedAt: dayAgo(day), endedAt: dayAgo(day).addingTimeInterval(TimeInterval(300 + over)),
+                 restedSeconds: 300 + over, pausedSeconds: 0, plannedSeconds: 300, wasSkipped: false)
+}
+check(summary([]).isEmpty, "no history, no summary")
+check(summary([session(at: dayAgo(1), seconds: 1_500)]).keys.contains(.finishing) == false, "one block isn't enough to say how they go")
+let steadyWeeks = (0..<14).map { session(at: dayAgo($0), seconds: $0 < 7 ? 3_600 : 1_800) }
+let steady = summary(steadyWeeks)
+check(steady[.time] == "You focused for 7 hours in the last 7 days, 3 hours 30 minutes more than the 7 days before.", "time against the week before: \(steady[.time] ?? "none")")
+check(steady[.days] == "You focused on 14 of the last 14 days.", "days focused: \(steady[.days] ?? "none")")
+check(steady[.finishing]?.hasPrefix("You finish nearly all of your blocks, 14 of 14") == true, "finishing: \(steady[.finishing] ?? "none")")
+check(steady[.breaks] == nil && steady[.next] == nil, "no breaks and nothing to fix, so neither line shows")
+let lateBreaks = summary(steadyWeeks, (0..<10).map { rest($0, over: $0 < 5 ? 600 : 0) })
+check(lateBreaks[.breaks] == "5 of your last 10 breaks ran more than 5 minutes over.", "late breaks: \(lateBreaks[.breaks] ?? "none")")
+check(lateBreaks[.next]?.hasPrefix("Try starting your next block") == true, "late breaks are the thing to try")
+let oneForgotten = summary(steadyWeeks, (0..<10).map { rest($0, over: $0 == 0 ? 20_000 : 0) })
+check(oneForgotten[.next] == nil, "one forgotten break timer doesn't become advice")
 
 print("Analytics and settings checks passed")

@@ -511,8 +511,14 @@ private struct UsageHeatmap: View {
     @State private var selected: Date?
     private let calendar = Calendar.current
     private static let weeks = 12
-    /// Month row, then seven rows of at most 30 pt with 5 pt gaps.
-    private static let gridHeight: CGFloat = 278
+    private static let labelWidth: CGFloat = 30
+    private static let spacing: CGFloat = 5
+    @State private var width: CGFloat = 400
+
+    /// A square's side: as big as the width allows, up to 30 pt.
+    private var cell: CGFloat {
+        max(12, min(30, (width - Self.labelWidth - Self.spacing * CGFloat(Self.weeks)) / CGFloat(Self.weeks)))
+    }
 
     private struct Day {
         let date: Date
@@ -543,10 +549,11 @@ private struct UsageHeatmap: View {
         let columns = self.columns
         let focusDay = find(hovered ?? selected, in: columns)
         VStack(alignment: .leading, spacing: 12) {
-            GeometryReader { proxy in
-                grid(columns, width: proxy.size.width)
-            }
-            .frame(height: Self.gridHeight)
+            // Sized by the squares, so the line under them stays close.
+            Color.clear
+                .frame(height: 18 + 7 * cell + 6 * Self.spacing)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .overlay(alignment: .topLeading) { grid(columns) }
 
             detail(focusDay)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focusDay?.date)
@@ -561,11 +568,8 @@ private struct UsageHeatmap: View {
         return nil
     }
 
-    private func grid(_ columns: [[Day?]], width: CGFloat) -> some View {
-        let labelWidth: CGFloat = 30
-        let spacing: CGFloat = 5
-        let fit = (width - labelWidth - spacing * CGFloat(Self.weeks - 1)) / CGFloat(Self.weeks)
-        let cell = max(12, min(30, fit))
+    private func grid(_ columns: [[Day?]]) -> some View {
+        let labelWidth = Self.labelWidth, spacing = Self.spacing, cell = self.cell
         return VStack(alignment: .leading, spacing: 6) {
             // Month names over the first week that starts in a new month.
             HStack(spacing: spacing) {
@@ -850,11 +854,10 @@ struct PeakHoursCard: View {
     @State private var hoveredHour: Int?
     @State private var chartWidth: CGFloat = 600
 
-    private static let feelings = ["Scattered", "Restless", "Steady", "Focused", "Flow"]
 
     private func feeling(_ rating: Double?) -> String? {
         guard let rating else { return nil }
-        return Self.feelings[min(4, max(0, Int(rating.rounded()) - 1))]
+        return FocusQuality.word(for: rating)
     }
 
     private func range(_ window: PeakHours.Window) -> String {
@@ -881,7 +884,7 @@ struct PeakHoursCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     chart(peak)
-                    Text("Bar height is minutes focused. Darker bars went better.")
+                    Text("Bar height is time focused. Bolder bars went better.")
                         .font(.system(size: 11))
                         .foregroundStyle(NonnaTheme.secondaryInk)
                 } else {
@@ -897,7 +900,7 @@ struct PeakHoursCard: View {
 
     private func headline(_ peak: PeakHours) -> String {
         if let best = peak.best { return "You focus best from \(range(best))" }
-        if let hardest = peak.hardest { return "\(range(hardest)) is your weakest stretch" }
+        if let top = peak.top { return "\(range(top)) is slightly ahead" }
         return "No clear best time yet"
     }
 
@@ -916,8 +919,10 @@ struct PeakHoursCard: View {
             return text
         }
         if let hardest = peak.hardest {
-            return record(hardest) + " Keep lighter work for that. No other two hours stand out yet."
+            return (peak.top.map { record($0) + " That isn't a clear lead yet. " } ?? "")
+                + "Your weakest stretch is \(range(hardest)), where you finished \(hardest.finished) of \(hardest.blocks); keep lighter work for that."
         }
+        if let top = peak.top { return record(top) + " That isn't a clear lead yet. Rate your blocks when they end to sharpen this." }
         return "Your hours score about the same so far. Rate your blocks when they end to sharpen this."
     }
 

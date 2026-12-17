@@ -69,6 +69,7 @@ struct SettingsView: View {
                 step: 1,
                 binding: settingsBinding(\.shortBreakMinutes)
             )
+            if let plan = model.focusPlan { planBreaks(plan) }
             StepperRow(
                 title: "Long break",
                 value: "\(model.settings.longBreakMinutes) min",
@@ -84,6 +85,34 @@ struct SettingsView: View {
                 binding: settingsBinding(\.longBreakEvery)
             )
         }
+    }
+
+    /// How the focus plan adjusts breaks and first blocks.
+    @ViewBuilder
+    private func planBreaks(_ plan: FocusPlan) -> some View {
+        if plan.level.breakMinutes != model.settings.shortBreakMinutes {
+            Text("Breaks stay at this length. Set it to \(plan.level.breakMinutes) min to let your focus plan adjust them.")
+                .font(.system(size: 11))
+                .foregroundStyle(NonnaTheme.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            ToggleRow(
+                title: "Learn my break length",
+                subtitle: "Compares breaks by how well your next block goes",
+                binding: settingsBinding(\.learnsBreaks)
+            )
+            if model.settings.learnsBreaks {
+                StepperRow(title: "Shortest", value: "\(model.settings.shortestBreak) min", range: 5...model.settings.longestBreak,
+                           step: 1, binding: settingsBinding(\.shortestBreak))
+                StepperRow(title: "Longest", value: "\(model.settings.longestBreak) min", range: model.settings.shortestBreak...30,
+                           step: 1, binding: settingsBinding(\.longestBreak))
+            }
+        }
+        ToggleRow(
+            title: "Shorter first block on hard days",
+            subtitle: "When your mood check-in is unpleasant",
+            binding: settingsBinding(\.moodSetsFirstBlock)
+        )
     }
 
     private var rhythmSettings: some View {

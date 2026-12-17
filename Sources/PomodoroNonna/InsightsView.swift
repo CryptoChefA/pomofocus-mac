@@ -85,13 +85,15 @@ private struct TrendsCard: View {
     let insights: InsightsSnapshot
     let goalMinutes: Int
     @State private var hoveredMonth: Date?
+    @State private var width: CGFloat = 800
 
     var body: some View {
         NonnaCard {
             VStack(alignment: .leading, spacing: 18) {
                 InsightCardTitle(title: "Focus time")
 
-                HStack(alignment: .top, spacing: 14) {
+                AdaptiveColumns(width < 620, spacing: 14) {
+                    HStack(alignment: .top, spacing: 14) {
                     InsightTile(
                         label: "This week",
                         value: insights.thisWeekSeconds.focusDurationString,
@@ -103,6 +105,8 @@ private struct TrendsCard: View {
                         value: insights.averageSessionSeconds.focusDurationString,
                         detail: "\(insights.sessionCount) sessions in range"
                     )
+                    }
+                    HStack(alignment: .top, spacing: 14) {
                     InsightTile(
                         label: "Per active day",
                         value: insights.averageActiveDaySeconds.focusDurationString,
@@ -113,6 +117,7 @@ private struct TrendsCard: View {
                         value: insights.goalHitRate.percentString,
                         detail: "\(insights.goalHitDays) days at \((goalMinutes * 60).focusDurationString) or more"
                     )
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -148,7 +153,7 @@ private struct TrendsCard: View {
                     }
                     .chartXAxis {
                         AxisMarks(values: .stride(by: .month)) { _ in
-                            AxisValueLabel(format: .dateTime.month(.abbreviated))
+                            AxisValueLabel(format: .dateTime.month(.abbreviated), centered: true)
                                 .foregroundStyle(NonnaTheme.secondaryInk)
                         }
                     }
@@ -157,6 +162,7 @@ private struct TrendsCard: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     private var weekDetail: String {
@@ -185,14 +191,13 @@ private struct RhythmCard: View {
     var body: some View {
         NonnaCard {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .bottom) {
-                    InsightCardTitle(title: "When you focus best")
-                    Spacer()
+                VStack(alignment: .leading, spacing: 3) {
+                    InsightCardTitle(title: "When you focus most")
+                        // A Progress widget has its arrow in this corner.
+                        .padding(.trailing, chrome ? 0 : 28)
                     Text(peakSummary)
                         .font(.system(size: 11))
                         .foregroundStyle(NonnaTheme.secondaryInk)
-                        // A Progress widget has its arrow in this corner.
-                        .padding(.trailing, chrome ? 0 : 28)
                 }
 
                 AdaptiveColumns(compact, spacing: 22) {
@@ -221,7 +226,7 @@ private struct RhythmCard: View {
             ForEach(insights.hours) { item in
                 BarMark(
                     x: .value("Hour", item.hour.hourLabel),
-                    y: .value("Minutes", Double(item.seconds) / 60)
+                    y: .value("Hours", Double(item.seconds) / 3_600)
                 )
                 .foregroundStyle(item.hour == insights.peakHour ? NonnaTheme.darkTerracotta : NonnaTheme.terracotta.opacity(0.7))
                 .cornerRadius(2)
@@ -239,12 +244,14 @@ private struct RhythmCard: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: [0, 6, 12, 18].map(\.hourLabel)) { _ in
-                AxisValueLabel()
-                    .foregroundStyle(NonnaTheme.secondaryInk)
+            AxisMarks(values: [0, 6, 12, 18].map(\.hourLabel)) { value in
+                AxisValueLabel {
+                    Text(value.as(String.self) ?? "").fixedSize()
+                }
+                .foregroundStyle(NonnaTheme.secondaryInk)
             }
         }
-        .chartYAxis { InsightAxis.minutes }
+        .chartYAxis { InsightAxis.hours }
         .frame(height: 170)
     }
 
@@ -257,7 +264,7 @@ private struct RhythmCard: View {
             ForEach(insights.weekdays) { item in
                 BarMark(
                     x: .value("Weekday", item.label),
-                    y: .value("Minutes", Double(item.seconds) / 60)
+                    y: .value("Hours", Double(item.seconds) / 3_600)
                 )
                 .foregroundStyle(item.label == insights.peakWeekdayLabel ? NonnaTheme.sage : NonnaTheme.sage.opacity(0.55))
                 .cornerRadius(2)
@@ -275,12 +282,15 @@ private struct RhythmCard: View {
             }
         }
         .chartXAxis {
-            AxisMarks { _ in
-                AxisValueLabel()
-                    .foregroundStyle(NonnaTheme.secondaryInk)
+            AxisMarks { value in
+                // Two letters, so all seven fit under a narrow chart.
+                AxisValueLabel {
+                    Text((value.as(String.self) ?? "").prefix(2)).fixedSize()
+                }
+                .foregroundStyle(NonnaTheme.secondaryInk)
             }
         }
-        .chartYAxis { InsightAxis.minutes }
+        .chartYAxis { InsightAxis.hours }
         .frame(height: 170)
     }
 
@@ -303,9 +313,9 @@ private struct RhythmCard: View {
 
     private var peakSummary: String {
         var parts: [String] = []
-        if let hour = insights.peakHour { parts.append("Peak hour \(hour.hourLabel)") }
-        if let weekday = insights.peakWeekdayLabel { parts.append("best day \(weekday)") }
-        return parts.joined(separator: ", ")
+        if let hour = insights.peakHour { parts.append("at \(hour.hourLabel)") }
+        if let weekday = insights.peakWeekdayLabel { parts.append("on \(weekday)") }
+        return parts.isEmpty ? "" : "Most minutes " + parts.joined(separator: " and ")
     }
 }
 
@@ -317,17 +327,29 @@ private struct QualityCard: View {
 
     private var ratedHours: [HourTotal] { insights.hours.filter { $0.averageRating != nil } }
 
+    /// Every hour when there are a few, then every second or third, so they never run together.
+    private var ratingLabels: [String] {
+        let labels = ratedHours.map(\.hour.hourLabel)
+        let every = labels.count <= 8 ? 1 : labels.count <= 14 ? 2 : 3
+        return labels.enumerated().filter { $0.offset % every == 0 }.map(\.element)
+    }
+
     var body: some View {
         NonnaCard {
             VStack(alignment: .leading, spacing: 18) {
                 InsightCardTitle(title: "How sessions went")
 
+                if let quality = insights.quality { FocusQualityScale(quality: quality) }
+
                 HStack(alignment: .top, spacing: 14) {
-                    InsightTile(
-                        label: "Average rating",
-                        value: insights.averageRating.map { String(format: "%.1f", $0) } ?? "–",
-                        detail: insights.ratedCount == 0 ? "No rated sessions" : "\(insights.ratedCount) rated, out of 5"
-                    )
+                    // Too few ratings for the scale yet.
+                    if insights.quality == nil {
+                        InsightTile(
+                            label: "Rating",
+                            value: insights.averageRating.map { String(format: "%.1f", $0) } ?? "–",
+                            detail: insights.ratedCount == 0 ? "No rated sessions" : "\(insights.ratedCount) rated, out of 5"
+                        )
+                    }
                     InsightTile(
                         label: "Completion",
                         value: insights.completionRate?.percentString ?? "–",
@@ -338,6 +360,21 @@ private struct QualityCard: View {
                         value: insights.averagePausedSeconds.focusDurationString,
                         detail: "Average per session"
                     )
+                }
+
+                if !insights.roughReasons.isEmpty {
+                    VStack(alignment: .leading, spacing: 9) {
+                        InsightChartLabel(text: "What got in the way of rough blocks")
+                        ForEach(insights.roughReasons) { item in
+                            HStack {
+                                Text(item.reason.label).font(.system(size: 12, weight: .medium))
+                                Spacer()
+                                Text("\(item.count) \(item.count == 1 ? "block" : "blocks")")
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(NonnaTheme.secondaryInk)
+                            }
+                        }
+                    }
                 }
 
                 if insights.taskRatings.isEmpty {
@@ -388,9 +425,11 @@ private struct QualityCard: View {
                         }
                         .chartYScale(domain: 0...5)
                         .chartXAxis {
-                            AxisMarks { _ in
-                                AxisValueLabel()
-                                    .foregroundStyle(NonnaTheme.secondaryInk)
+                            AxisMarks(values: ratingLabels) { value in
+                                AxisValueLabel {
+                                    Text(value.as(String.self) ?? "").fixedSize()
+                                }
+                                .foregroundStyle(NonnaTheme.secondaryInk)
                             }
                         }
                         .chartYAxis {
@@ -489,6 +528,13 @@ private struct BreaksCard: View {
                         tint: NonnaTheme.terracotta
                     )
                 }
+                if let late = insights.returnMinutes {
+                    InsightTile(
+                        label: "Back after breaks",
+                        value: late < 1 ? "On time" : "\(late)m late",
+                        detail: "The usual wait between a break's end and your next block, from \(insights.returnCount) breaks"
+                    )
+                }
 
                 VStack(alignment: .leading, spacing: 10) {
                     InsightChartLabel(text: insights.overtimeTrendIsWeekly ? "Overtime by week" : "Overtime by day")
@@ -545,9 +591,11 @@ private struct BreaksCard: View {
             "Break": NonnaTheme.sage
         ])
         .chartXAxis {
-            AxisMarks { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                    .foregroundStyle(NonnaTheme.secondaryInk)
+            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                AxisValueLabel {
+                    Text((value.as(Date.self) ?? Date()).formatted(.dateTime.month(.abbreviated).day())).fixedSize()
+                }
+                .foregroundStyle(NonnaTheme.secondaryInk)
             }
         }
         .chartYAxis { InsightAxis.minutes }
@@ -599,10 +647,11 @@ private struct InsightTile: View {
         "Average session": "Average length of a focus block, counting only focused time.",
         "Per active day": "Average focus on days you used Pomofocus. Days off aren't counted.",
         "Daily goal hit": "How often you reached your daily focus goal, on days you focused.",
-        "Average rating": "The average of your focus ratings, from 1 (scattered) to 5 (flow).",
+        "Rating": "The average of your focus ratings, from 1 (scattered) to 5 (flow).",
         "Completion": "Share of focus blocks you ran to their planned length.",
         "Paused": "Average total pause time per block.",
         "Focus to break": "Minutes of focus per minute of break. Around 3 to 5 is a good balance.",
+        "Back after breaks": "Breaks with another block within an hour and a half. Half of them were quicker than this.",
         "Skipped breaks": "Breaks you skipped or ended early.",
         "Break overtime": "Average time breaks run past their planned length.",
         "Focus overtime": "Average time finished blocks run past their planned length.",

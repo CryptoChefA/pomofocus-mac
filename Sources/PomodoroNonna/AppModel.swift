@@ -543,6 +543,7 @@ final class AppModel {
 
         awaitingNextPhase = nil
         data.pendingPhase = nil
+        ownBreakMinutes = nil
         phase = selectedPhase
         applyIdleDuration()
         persistDraft()
@@ -775,11 +776,18 @@ final class AppModel {
         list.sort { $0.date < $1.date }
         data.moodCheckIns = list
         save()
+        refreshIdleFocusLength()
     }
 
     func deleteCheckIn(_ id: UUID) {
         data.moodCheckIns = moodCheckIns.filter { $0.id != id }
         save()
+        refreshIdleFocusLength()
+    }
+
+    /// A check-in can change the first block's length, so show it straight away.
+    private func refreshIdleFocusLength() {
+        if status == .idle, phase == .focus, awaitingNextPhase == nil, !isBreathing { applyIdleDuration() }
     }
 
     /// Focused seconds per day, for setting mood beside focus.
@@ -1033,6 +1041,8 @@ final class AppModel {
     var focusScreenRequest = 0
     /// Bumped to show the Focus reset section, from the button beside Begin focus.
     var resetScreenRequest = 0
+    /// Bumped to show Settings, e.g. to set up site blocking.
+    var settingsScreenRequest = 0
     /// Progress's open tab (0 overview, 1 history, 2 your plan, 4 mood) and the Reset sheet.
     var progressTab = 0
     var showsResetSheet = false
@@ -1045,6 +1055,12 @@ final class AppModel {
     enum CoachSuggestion: Equatable {
         /// Restless, or the block was cut short: the body wants to move.
         case move
+        /// Distracted, and sites aren't blocked yet.
+        case blockSites
+        /// The work was too hard: name a smaller first step.
+        case smallStep
+        /// Tired: rest properly.
+        case rest
         /// Scattered: the head is full; get it out of your head and onto the page.
         case unload
         /// Two rough blocks in a row: a real rest helps more than a third push.
@@ -1059,6 +1075,13 @@ final class AppModel {
             .sorted { $0.startedAt < $1.startedAt }
         guard let last = today.last, FocusPlan.wasRough(last),
               Date().timeIntervalSince(last.endedAt) < 2 * 3600 else { return nil }
+        // What you said got in the way comes before guessing.
+        switch last.roughReason {
+        case .tooHard: return (.smallStep, last.id)
+        case .distracted where !SiteBlocker.shared.enabled: return (.blockSites, last.id)
+        case .tired: return (.rest, last.id)
+        default: break
+        }
         let roughInARow = today.reversed().prefix { FocusPlan.wasRough($0) }.count
         if roughInARow >= 2 { return (.callIt, last.id) }
         return (last.focusRating == 1 ? .unload : .move, last.id)
@@ -1073,6 +1096,91 @@ final class AppModel {
         plannedSeconds = target
         refreshTrackedDurations(at: Date())
         persistActiveTimer()
+    }
+
+    /// Names the next block after a smaller first step, from the prompt on a break.
+    func setNextStep(_ text: String) {
+        let step = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !step.isEmpty, phase != .focus || status == .idle else { return }
+        intention = step
+        if status == .idle { persistDraft() } else { save() }
+    }
+
+    // MARK: - Break length
+
+    /// The break length picked on the break itself, until that break is over.
+    private var ownBreakMinutes: Int?
+
+    private struct AdviceKey: Equatable {
+        let sessions: Int, breaks: Int
+        let last: FocusSession?
+        let level: FocusPlan.Level?
+        let settings: [Int]
+    }
+    @ObservationIgnored private var cachedAdvice: (key: AdviceKey, advice: BreakAdvice)?
+
+    /// How long the next short break should be and why. Worked out once per block or break,
+    /// since the dial and clock both ask for it.
+    private var shortBreakAdvice: BreakAdvice {
+        guard let plan = focusPlan, plan.level.breakMinutes == settings.shortBreakMinutes else {
+            return BreakAdvice(base: settings.shortBreakMinutes, basis: .setting, extra: nil, focusMinutes: settings.focusMinutes)
+        }
+        let low = min(settings.shortestBreak, settings.longestBreak)
+        let key = AdviceKey(sessions: data.sessions.count, breaks: data.breaks?.count ?? 0, last: data.sessions.last, level: plan.level,
+                            settings: [settings.learnsBreaks ? 1 : 0, low, settings.longestBreak])
+        if let cachedAdvice, cachedAdvice.key == key { return cachedAdvice.advice }
+        let advice = plan.breakAdvice(sessions: data.sessions, breaks: data.breaks ?? [], learns: settings.learnsBreaks,
+                                      limits: low...settings.longestBreak)
+        cachedAdvice = (key, advice)
+        return advice
+    }
+
+    @ObservationIgnored private var cachedLateness: (key: [Int], minutes: Int?)?
+
+    /// How long after a break ends you usually start again.
+    var usualMinutesLate: Int? {
+        let key = [data.sessions.count, data.breaks?.count ?? 0]
+        if let cachedLateness, cachedLateness.key == key { return cachedLateness.minutes }
+        let minutes = BreakLearner.usualMinutesLate(sessions: data.sessions, breaks: data.breaks ?? [])
+        cachedLateness = (key, minutes)
+        return minutes
+    }
+
+    func breakAdvice(for phase: TimerPhase) -> BreakAdvice {
+        phase == .longBreak
+            ? BreakAdvice(base: settings.longBreakMinutes, basis: .longBreak(every: settings.longBreakEvery), extra: nil, focusMinutes: settings.focusMinutes)
+            : shortBreakAdvice
+    }
+
+    /// The break can be made longer or shorter: one is coming up or running, and nobody else
+    /// leads the timer.
+    var canAdjustBreak: Bool {
+        phase != .focus && !isOvertime && !isBreathing && awaitingNextPhase == nil && !StudyGroup.shared.isFollowing
+    }
+
+    /// Makes this break longer or shorter. Only this one: what it does for the next block is
+    /// what the app learns from.
+    func adjustBreak(by minutes: Int) {
+        guard canAdjustBreak else { return }
+        let least = status == .idle ? 1 : elapsedSeconds / 60 + 1
+        setBreak(minutes: min(60, max(least, plannedSeconds / 60 + minutes)))
+        ownBreakMinutes = plannedSeconds / 60
+        if status == .idle { persistDraft() } else { persistActiveTimer() }
+    }
+
+    private func setBreak(minutes: Int) {
+        plannedSeconds = minutes * 60
+        if status == .idle { remainingSeconds = plannedSeconds } else { refreshTrackedDurations(at: Date()) }
+    }
+
+    /// The rating arrives once the break is already running, so the break changes then, unless
+    /// you've set it yourself or it's nearly over.
+    private func applyRatingToBreak() {
+        guard canAdjustBreak, ownBreakMinutes == nil, phase == .shortBreak else { return }
+        let minutes = shortBreakAdvice.minutes
+        guard minutes * 60 != plannedSeconds, minutes * 60 > elapsedSeconds + 60 else { return }
+        setBreak(minutes: minutes)
+        if status != .idle { persistActiveTimer() }
     }
 
     /// Starts one of the guided resets straight away, with the ambience chosen last time.
@@ -1447,16 +1555,20 @@ final class AppModel {
         if phase == .focus { startBreak() } else { skipBreakAndStartFocus() }
     }
 
-    func saveReflection(rating: Int) {
+    func saveReflection(rating: Int, reason: RoughReason? = nil) {
         guard let reflected = reflectionSession,
               let index = data.sessions.firstIndex(where: { $0.id == reflected.id }) else {
             skipReflection()
             return
         }
         data.sessions[index].focusRating = rating
+        data.sessions[index].roughReason = reason
         // A session rating covers every block in the sitting.
         for id in reflectionRunIDs where id != reflected.id {
-            if let other = data.sessions.firstIndex(where: { $0.id == id }) { data.sessions[other].focusRating = rating }
+            if let other = data.sessions.firstIndex(where: { $0.id == id }) {
+                data.sessions[other].focusRating = rating
+                data.sessions[other].roughReason = reason
+            }
         }
         reflectionRunIDs = []
         reflectionSession = nil
@@ -1465,6 +1577,7 @@ final class AppModel {
         evaluatePlanProgress()
         // A Scattered or Restless rating can shorten the next block; show it straight away.
         if status == .idle, phase == .focus, awaitingNextPhase == nil, !isBreathing { applyIdleDuration() }
+        applyRatingToBreak()
     }
 
     // MARK: - After days away
@@ -1497,13 +1610,19 @@ final class AppModel {
         UserDefaults.standard.set(last, forKey: "answeredWarmup")
     }
 
+    /// Today's check-in, when it's allowed to shorten the first block.
+    private var moodForFirstBlock: Int? { settings.moodSetsFirstBlock ? todaysCheckIn?.level : nil }
+
     /// Why the next focus block is shorter than usual, if it is.
     var easedFocusReason: String? {
         if isWarmingUp, phase == .focus, status == .idle { return "A short block to start with. The next one is your usual length." }
-        guard let plan = focusPlan, phase == .focus, status == .idle else { return nil }
+        guard let plan = focusPlan, phase == .focus, status == .idle, awaitingNextPhase == nil else { return nil }
         if plan.easing(sessions: data.sessions) > 0 { return "Shorter after a tough block. Finish it to get your usual length back." }
         if let reentry = plan.reentry(sessions: data.sessions) {
             return "Easing back in after \(reentry.daysAway) days away. Each block you finish adds five minutes."
+        }
+        if plan.moodEasing(moodForFirstBlock, sessions: data.sessions) > 0 {
+            return "A shorter first block, going by your check-in. The next one is your usual length."
         }
         return nil
     }
@@ -1746,6 +1865,7 @@ final class AppModel {
     }
 
     private func clearTimer() {
+        ownBreakMinutes = nil
         blockSegments = []
         showsTaskSwitch = false
         typing = nil
@@ -1833,15 +1953,9 @@ final class AppModel {
     private func duration(for phase: TimerPhase) -> Int {
         switch phase {
         case .focus where isWarmingUp: Warmup.minutes * 60
-        case .focus: (focusPlan?.focusMinutes(setting: settings.focusMinutes, sessions: data.sessions) ?? settings.focusMinutes) * 60
-        case .shortBreak:
-            // With a plan, a demanding or rough block earns a longer break.
-            if let plan = focusPlan, plan.level.breakMinutes == settings.shortBreakMinutes {
-                plan.breakMinutes(after: FocusSession.mergedBlocks(data.sessions).last) * 60
-            } else {
-                settings.shortBreakMinutes * 60
-            }
-        case .longBreak: settings.longBreakMinutes * 60
+        case .focus: (focusPlan?.focusMinutes(setting: settings.focusMinutes, sessions: data.sessions, mood: moodForFirstBlock) ?? settings.focusMinutes) * 60
+        case .shortBreak, .longBreak:
+            ((phase == self.phase ? ownBreakMinutes : nil) ?? breakAdvice(for: phase).minutes) * 60
         }
     }
 
