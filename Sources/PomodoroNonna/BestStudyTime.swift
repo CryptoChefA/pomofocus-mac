@@ -56,6 +56,8 @@ struct BestStudyTime: Equatable {
     }
 
     let blockCount: Int
+    /// Whether any of them were rated, so ratings had a say.
+    let isRated: Bool
     let day: Day
     let time: Time
     let length: Length
@@ -195,7 +197,7 @@ struct BestStudyTime: Equatable {
             factor(.company) { ($0.session.studiedWith ?? []).isEmpty ? "on your own" : "with friends" },
         ].compactMap { $0 }
 
-        return BestStudyTime(blockCount: blocks.count, day: day, time: time, length: length,
+        return BestStudyTime(blockCount: blocks.count, isRated: blocks.contains { $0.session.focusRating != nil }, day: day, time: time, length: length,
                              together: blocks.filter { $0.weekday == weekday && bestHours.contains($0.hour) }.count,
                              factors: factors)
     }

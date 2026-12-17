@@ -280,4 +280,22 @@ let longer = [felt(0, 60, rating: 4, focused: 60), felt(0, 120, rating: 4, focus
     var b = block; b.plannedSeconds = 60 * 60; return b
 }
 check(feel.adjustment(sessions: longer, calendar: calendar) == .levelUp, "60-minute blocks earn the 35-minute level")
+
+// One answer for a whole session counts once, on the session's last block.
+var sitting = [felt(0, 60, rating: 4), felt(1, 60, rating: nil), felt(1, 120, rating: nil), felt(1, 180, rating: nil)]
+FocusSession.rate(sitting[3].id, along: sitting.dropFirst().map(\.id), rating: 2, reason: .distracted, in: &sitting)
+check(sitting.dropFirst().allSatisfy { $0.focusRating == 2 }, "every block in the session shows the rating")
+check(sitting.compactMap(\.ownRating) == [4, 2], "it's one answer")
+check(feel.progress(sessions: sitting, calendar: calendar).roughStreak == 1, "one rough session isn't a run of rough blocks")
+check(feel.adjustment(sessions: sitting, calendar: calendar) == nil, "so the plan neither drops nor climbs")
+check(ReasonCount.tally(sitting) == [ReasonCount(reason: .distracted, count: 1)], "one reason, once")
+// Two parts of one block are the same answer.
+var parts = [felt(1, 60, rating: nil), felt(1, 80, rating: nil)]
+let whole = UUID()
+for i in parts.indices { parts[i].blockID = whole }
+FocusSession.rate(parts[1].id, along: parts.map(\.id), rating: 1, reason: nil, in: &parts)
+check(FocusPlan.wasRough(FocusSession.mergedBlocks(parts)[0]), "a split block keeps its own rating")
+// Sessions saved before this have no mark, and read as before.
+let saved = try JSONDecoder().decode(FocusSession.self, from: JSONEncoder().encode(felt(0, 60, rating: 2)))
+check(saved.sharesRating == nil && saved.ownRating == 2, "older sessions still load")
 print("Adaptive plan checks passed")

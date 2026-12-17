@@ -855,6 +855,9 @@ struct PeakHoursCard: View {
     @State private var chartWidth: CGFloat = 600
 
 
+    private var asksForRatings: Bool { model.settings.rateFocus != .never }
+    private var ratingTip: String { asksForRatings ? " Rating your focus makes this sharper." : "" }
+
     private func feeling(_ rating: Double?) -> String? {
         guard let rating else { return nil }
         return FocusQuality.word(for: rating)
@@ -871,7 +874,7 @@ struct PeakHoursCard: View {
                 HStack(spacing: 7) {
                     Text("Your peak hours")
                         .font(.system(size: 18, weight: .semibold))
-                    InfoButton(title: "Your peak hours", text: "Based on the last 60 days. Each two-hour stretch is scored by how often you finished its blocks and how you rated them, not by minutes. A stretch needs \(PeakHours.minimumBlocks - 2) blocks, and it's only named your best when it's clearly ahead of the rest.")
+                    InfoButton(title: "Your peak hours", text: "Based on the last 60 days. Each two-hour stretch is scored by how often you finished its blocks\(asksForRatings ? " and how you rated them" : ""), not by minutes. A stretch needs \(PeakHours.minimumBlocks - 2) blocks, and it's only named your best when it's clearly ahead of the rest.")
                 }
                 if peak.hasEnoughData {
                     VStack(alignment: .leading, spacing: 6) {
@@ -922,8 +925,8 @@ struct PeakHoursCard: View {
             return (peak.top.map { record($0) + " That isn't a clear lead yet. " } ?? "")
                 + "Your weakest stretch is \(range(hardest)), where you finished \(hardest.finished) of \(hardest.blocks); keep lighter work for that."
         }
-        if let top = peak.top { return record(top) + " That isn't a clear lead yet. Rate your blocks when they end to sharpen this." }
-        return "Your hours score about the same so far. Rate your blocks when they end to sharpen this."
+        if let top = peak.top { return record(top) + " That isn't a clear lead yet." + ratingTip }
+        return "Your hours score about the same so far." + ratingTip
     }
 
     /// Whole-hour steps for the minutes axis, about three of them.

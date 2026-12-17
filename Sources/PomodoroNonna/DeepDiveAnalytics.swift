@@ -226,7 +226,7 @@ struct DeepDiveSnapshot: Equatable, Sendable {
         let earlyBreaks = finishedBreaks.filter { $0.restedSeconds < $0.plannedSeconds }.count
         let overtimeBreaks = finishedBreaks.filter { $0.overtimeSeconds > 0 }.count
         let onPlanBreaks = max(0, finishedBreaks.count - earlyBreaks - overtimeBreaks)
-        let ratings = productive.compactMap(\.focusRating)
+        let ratings = FocusSession.mergedBlocks(productive).compactMap(\.ownRating)
 
         return DeepDiveSnapshot(
             range: range,

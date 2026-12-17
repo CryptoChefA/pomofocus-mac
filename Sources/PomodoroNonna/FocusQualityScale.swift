@@ -9,7 +9,7 @@ struct FocusQualityScale: View {
 
     private var detail: String {
         let good = quality.goodSeconds < 60 ? "None" : quality.goodSeconds.focusDurationString
-        return "\(good) of \(quality.ratedSeconds.focusDurationString) was Focused or Flow, from \(quality.ratedCount) rated blocks"
+        return "\(good) of \(quality.ratedSeconds.focusDurationString) was Focused or Flow, from \(quality.ratedCount) ratings"
     }
 
     var body: some View {

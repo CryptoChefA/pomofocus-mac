@@ -5,6 +5,7 @@ struct TimelapseSettingsCard: View {
     private var timelapse: Timelapse { Timelapse.shared }
     @AppStorage(Timelapse.previewKey) private var showsPreview = true
     @AppStorage(Timelapse.listNamesKey) private var showsListNames = false
+    @AppStorage(Timelapse.clockKey) private var showsClock = true
     @State private var confirmsDeleteAll = false
 
     var body: some View {
@@ -50,9 +51,22 @@ struct TimelapseSettingsCard: View {
                 }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
+                        Text("Show the time of day on videos")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("The clock while you focus, and when you started and finished at the end.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(NonnaTheme.secondaryInk)
+                    }
+                    Spacer(minLength: 12)
+                    Toggle("Show the time of day on videos", isOn: $showsClock)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Show list names on videos")
                             .font(.system(size: 12, weight: .medium))
-                        Text("When off, videos show only your times and block numbers.")
+                        Text("The list you're working on, and your top list at the end.")
                             .font(.system(size: 10))
                             .foregroundStyle(NonnaTheme.secondaryInk)
                     }

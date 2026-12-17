@@ -322,8 +322,12 @@ private struct RhythmCard: View {
 // MARK: - Focus quality
 
 private struct QualityCard: View {
+    @Environment(AppModel.self) private var model
     let insights: InsightsSnapshot
     @State private var hoveredRatingHour: String?
+
+    /// With ratings off and none given in this range, there's nothing to show or ask for.
+    private var showsRatings: Bool { model.settings.rateFocus != .never || insights.ratedCount > 0 }
 
     private var ratedHours: [HourTotal] { insights.hours.filter { $0.averageRating != nil } }
 
@@ -343,11 +347,11 @@ private struct QualityCard: View {
 
                 HStack(alignment: .top, spacing: 14) {
                     // Too few ratings for the scale yet.
-                    if insights.quality == nil {
+                    if insights.quality == nil, showsRatings {
                         InsightTile(
                             label: "Rating",
                             value: insights.averageRating.map { String(format: "%.1f", $0) } ?? "–",
-                            detail: insights.ratedCount == 0 ? "No rated sessions" : "\(insights.ratedCount) rated, out of 5"
+                            detail: insights.ratedCount == 0 ? "No ratings yet" : "Out of 5, from \(insights.ratedCount) \(insights.ratedCount == 1 ? "rating" : "ratings")"
                         )
                     }
                     InsightTile(
@@ -369,7 +373,7 @@ private struct QualityCard: View {
                             HStack {
                                 Text(item.reason.label).font(.system(size: 12, weight: .medium))
                                 Spacer()
-                                Text("\(item.count) \(item.count == 1 ? "block" : "blocks")")
+                                Text(item.count == 1 ? "Once" : "\(item.count) times")
                                     .font(.system(size: 11).monospacedDigit())
                                     .foregroundStyle(NonnaTheme.secondaryInk)
                             }
@@ -378,10 +382,12 @@ private struct QualityCard: View {
                 }
 
                 if insights.taskRatings.isEmpty {
-                    Text("Rate your sessions to see ratings by task and hour here.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(NonnaTheme.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if showsRatings {
+                        Text("Rate your sessions to see ratings by task and hour here.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(NonnaTheme.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 9) {
                         InsightChartLabel(text: "Rating by task")

@@ -102,7 +102,7 @@ enum BreakLearner {
                        calendar: Calendar = .current) -> [Trial] {
         pairs(sessions: sessions, breaks: breaks, now: now, calendar: calendar).compactMap { rest, next in
             // An interrupted block says nothing about the break before it.
-            guard rest.phase == .shortBreak, next.roughReason != .interrupted, next.plannedSeconds >= 300 else { return nil }
+            guard rest.phase == .shortBreak, next.ownReason != .interrupted, next.plannedSeconds >= 300 else { return nil }
             let focus = Double(next.plannedSeconds) / 60
             let gap = min(60, next.startedAt.timeIntervalSince(rest.startedAt) / 60)
             // Cut short, it was really a shorter break.
@@ -158,7 +158,7 @@ struct ReasonCount: Identifiable, Equatable, Sendable {
     var id: String { reason.rawValue }
 
     static func tally(_ blocks: [FocusSession]) -> [ReasonCount] {
-        let counts = Dictionary(grouping: blocks.compactMap(\.roughReason)) { $0 }.mapValues(\.count)
+        let counts = Dictionary(grouping: blocks.compactMap(\.ownReason)) { $0 }.mapValues(\.count)
         return RoughReason.allCases.compactMap { reason in counts[reason].map { ReasonCount(reason: reason, count: $0) } }
             .sorted { $0.count > $1.count }
     }
@@ -183,7 +183,7 @@ enum HardTask {
         guard hour >= window.start - 1, hour < window.start + 2 else { return nil }
         let blocks = FocusSession.mergedBlocks(sessions)
         func difficulty(_ todo: TodoItem) -> Double {
-            let hard = blocks.filter { $0.todoID == todo.id && $0.roughReason == .tooHard }.count
+            let hard = blocks.filter { $0.todoID == todo.id && $0.ownReason == .tooHard }.count
             let soon = todo.due.map { $0.timeIntervalSince(now) < 2 * 86_400 } ?? false
             return Double(hard) * 3 + Double(min(180, todo.minutes ?? 0)) / 45 + (soon ? 1 : 0)
         }

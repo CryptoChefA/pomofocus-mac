@@ -188,6 +188,8 @@ struct FocusSession: Identifiable, Codable, Hashable, Sendable {
     var focusRating: Int?
     /// Why it felt rough, if it did and you said.
     var roughReason: RoughReason? = nil
+    /// The rating was one answer for the whole session, and a later block carries it.
+    var sharesRating: Bool? = nil
     var attachments: [SessionImageAttachment]? = nil
     var activeIntervals: [ActivityInterval]? = nil
     /// The to-do this block was for, if any.
@@ -198,9 +200,27 @@ struct FocusSession: Identifiable, Codable, Hashable, Sendable {
     var studiedWith: [String]? = nil
 
     var duration: TimeInterval { TimeInterval(focusedSeconds) }
+
+    /// The rating and reason, unless they're a copy of one given for the whole session. For
+    /// anything that counts answers: one bad session isn't several bad blocks.
+    var ownRating: Int? { sharesRating == true ? nil : focusRating }
+    var ownReason: RoughReason? { sharesRating == true ? nil : roughReason }
 }
 
 extension FocusSession {
+    /// Rates the block `id` and, when the answer was for the whole session, the others in it.
+    static func rate(_ id: UUID, along others: [UUID] = [], rating: Int, reason: RoughReason?, in sessions: inout [FocusSession]) {
+        guard let last = sessions.first(where: { $0.id == id }) else { return }
+        let ids = Set(others + [id])
+        for index in sessions.indices where ids.contains(sessions[index].id) {
+            sessions[index].focusRating = rating
+            sessions[index].roughReason = reason
+            // The other parts of the same block are the same answer, not a copy.
+            let sameBlock = sessions[index].id == id || (last.blockID != nil && sessions[index].blockID == last.blockID)
+            sessions[index].sharesRating = sameBlock ? nil : true
+        }
+    }
+
     /// Joins the parts of split blocks back into one block each, for counting blocks,
     /// finish rates and plan progress. Time per list still uses the separate parts.
     static func mergedBlocks(_ sessions: [FocusSession]) -> [FocusSession] {

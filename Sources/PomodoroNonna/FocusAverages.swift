@@ -22,7 +22,7 @@ struct FocusAverages: Equatable, Sendable {
         let blocks = FocusSession.mergedBlocks(focus)
         let days = Set(focus.map { calendar.startOfDay(for: $0.startedAt) }).count
         let total = focus.reduce(0) { $0 + $1.focusedSeconds }
-        let ratings = blocks.compactMap(\.focusRating)
+        let ratings = blocks.compactMap(\.ownRating)
         let finished = blocks.filter { $0.outcome == .completed }.count
         let taken = breaks.filter { !$0.wasSkipped && $0.restedSeconds > 0 && $0.startedAt >= start }
         return FocusAverages(

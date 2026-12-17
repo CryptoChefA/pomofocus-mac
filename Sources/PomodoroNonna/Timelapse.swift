@@ -22,6 +22,9 @@ final class Timelapse {
     static let everOnKey = "timelapseEverOn"
     /// List names on the corner readout and end card; off unless turned on.
     static let listNamesKey = "timelapseListNames"
+    /// The time of day on videos; on unless turned off.
+    nonisolated static let clockKey = "timelapseClock"
+    nonisolated static var showsClock: Bool { UserDefaults.standard.object(forKey: clockKey) as? Bool ?? true }
     /// The small camera preview on the Focus screen; on unless turned off.
     nonisolated static let previewKey = "timelapsePreview"
     /// One kept frame per this many seconds of focus. A 25-minute block plays in 10 seconds;
@@ -60,6 +63,15 @@ final class Timelapse {
     private(set) var sessionMovie: SessionMovie = .none
     var revealing = false
     @ObservationIgnored private var revealPending = false
+    /// The session that just ended is about to be rated. Its screen waits behind the rating,
+    /// and so does the end of its movie, which shows the rating.
+    @ObservationIgnored private var ratingIsComing = false
+    @ObservationIgnored private var waitingCard: TimelapseEndCard?
+    @ObservationIgnored private var waitLimit: Task<Void, Never>?
+    /// How long the movie waits for a rating before it's saved without one.
+    private static let longestWait: Duration = .seconds(120)
+    /// Turned on at least once, or there are videos to watch.
+    var hasBeenUsed: Bool { everOn || !movies.isEmpty }
 
     enum Destination: Equatable { case gallery, settings }
     enum SessionMovie: Equatable { case none, saving, saved(URL) }
@@ -268,6 +280,8 @@ final class Timelapse {
     /// `live` is what the corner readout shows about it.
     func update(recording: Bool, live: TimelapseLive? = nil) {
         blockCounting = recording
+        // The next session started before the last one was rated: finish that movie first.
+        if recording { closeWaiting() }
         if let live { recorder.setLive(live) }
         let access = AVCaptureDevice.authorizationStatus(for: .video)
         // Camera access was reset since the switch was turned on: ask again, or say why
@@ -300,7 +314,7 @@ final class Timelapse {
 
     /// Shows "Your timelapse" after the session's celebration, or straight away without one.
     func showRevealIfPending() {
-        guard revealPending, !CelebrationController.shared.isShowing else { return }
+        guard revealPending, !ratingIsComing, !CelebrationController.shared.isShowing else { return }
         revealPending = false
         if sessionMovie != .none { revealing = true }
     }
@@ -309,7 +323,9 @@ final class Timelapse {
     var filmedThisSession: Bool { recordedSeconds > 0 || recordingSince != nil }
 
     /// The session ended: close the movie, with the session's numbers as its last frame.
-    func finishSession(card: TimelapseEndCard? = nil) {
+    /// `ratingIsComing` holds it open until `rated`, for a couple of minutes at most.
+    func finishSession(card: TimelapseEndCard? = nil, ratingIsComing: Bool = false) {
+        closeWaiting()
         if let since = recordingSince { recordedSeconds += Date().timeIntervalSince(since) }
         // The summary leaves room for the movie only when there's enough for one.
         sessionMovie = recordedSeconds >= 55 ? .saving : .none
@@ -318,6 +334,34 @@ final class Timelapse {
         recordingSince = nil
         isRecording = false
         offMidSession = false
+        self.ratingIsComing = ratingIsComing
+        guard ratingIsComing, let card, sessionMovie == .saving else { return recorder.finish(card: card) }
+        waitingCard = card
+        recorder.hold(card: card)
+        waitLimit = Task {
+            try? await Task.sleep(for: Self.longestWait)
+            if !Task.isCancelled { closeWaiting() }
+        }
+    }
+
+    /// The rating was given, or skipped: the movie ends with it, then has its turn on screen.
+    func rated(quality: String?) {
+        waitingCard?.quality = quality
+        closeWaiting()
+        ratingIsComing = false
+        guard revealPending else { return }
+        Task {
+            // A window drops a sheet asked for while another is closing.
+            try? await Task.sleep(for: .milliseconds(500))
+            showRevealIfPending()
+        }
+    }
+
+    private func closeWaiting() {
+        waitLimit?.cancel()
+        waitLimit = nil
+        guard let card = waitingCard else { return }
+        waitingCard = nil
         recorder.finish(card: card)
     }
 
@@ -397,6 +441,7 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private var firstFocus: TimeInterval = 0
     private var firstFrame: Date?
     private var clean: CVPixelBuffer?
+    private var held: TimelapseEndCard?
     /// The end card stays on screen this long.
     private static let endCardFrames: Int64 = 2 * Int64(Timelapse.framesPerSecond)
 
@@ -438,14 +483,28 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
 
     func finish(card: TimelapseEndCard?) {
         queue.async { [self] in
-            wantsCamera = false
-            session?.stopRunning()
-            onCamera?(nil)
-            // Let go of the camera entirely between sessions.
-            session = nil
-            device = nil
+            letGoOfCamera()
+            held = nil
             closeMovie(card: card, completion: nil)
         }
+    }
+
+    /// The session is over but its movie stays open for a rating. `card` is what it ends
+    /// with if the app quits first.
+    func hold(card: TimelapseEndCard) {
+        queue.async { [self] in
+            letGoOfCamera()
+            held = card
+        }
+    }
+
+    /// Between sessions the camera is let go of entirely.
+    private func letGoOfCamera() {
+        wantsCamera = false
+        session?.stopRunning()
+        onCamera?(nil)
+        session = nil
+        device = nil
     }
 
     /// On quit, wait a moment for the movie to close so it plays to the end.
@@ -456,7 +515,7 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             session?.stopRunning()
             session = nil
             device = nil
-            closeMovie(card: nil) { done.signal() }
+            closeMovie(card: held) { done.signal() }
         }
         _ = done.wait(timeout: .now() + 3)
     }
@@ -617,9 +676,9 @@ final class TimelapseRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         if firstFrame == nil { firstFocus = focused }
         firstFrame = start
         // The line starts from nothing at the first frame, whenever the camera came on.
-        trace.add(wall: now.timeIntervalSince(start), focus: max(0, focused - firstFocus), afterGap: afterGap)
+        trace.add(wall: now.timeIntervalSince(start), focus: max(0, focused - firstFocus), afterGap: afterGap, block: live?.block)
         keepClean(buffer)
-        TimelapseOverlay.drawLive(on: buffer, focused: focused, trace: trace, live: live)
+        TimelapseOverlay.drawLive(on: buffer, focused: focused, trace: trace, live: live, clock: Timelapse.showsClock ? now : nil)
         if adaptor.append(buffer, withPresentationTime: CMTime(value: frames, timescale: Timelapse.framesPerSecond)) {
             frames += 1
             if frames == 1 || frames % 12 == 0 { timelapseLog.info("frames kept: \(self.frames, privacy: .public)") }

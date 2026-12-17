@@ -339,6 +339,12 @@ check(quality?.trend == "Better than the 7 days before", "against the week befor
 check(FocusQuality.calculate(sessions: ratedWeeks, days: nil, now: endOfDay, calendar: calendar)?.trend == nil, "all time has nothing before it")
 check([1.0, 1.5, 2.4, 3, 4.4, 4.5, 5].map(FocusQuality.word) == ["Scattered", "Restless", "Restless", "Steady", "Focused", "Flow", "Flow"], "words follow the rating buttons")
 
+var oneAnswer = (0..<6).map { rated($0, nil) }
+FocusSession.rate(oneAnswer[0].id, along: oneAnswer.map(\.id), rating: 5, reason: nil, in: &oneAnswer)
+check(FocusQuality.calculate(sessions: oneAnswer, days: 7, now: endOfDay, calendar: calendar) == nil, "one answer for six blocks isn't six ratings")
+let mixed = FocusQuality.calculate(sessions: ratedWeeks + oneAnswer, days: 7, now: endOfDay, calendar: calendar)
+check(mixed?.ratedCount == 6 && mixed?.ratedSeconds == 9_000 + 6 * 1_800, "it counts once, with all of its time")
+
 // The plain-language summary.
 let noon = now.addingTimeInterval(43_200)
 func dayAgo(_ days: Int) -> Date { calendar.date(byAdding: .day, value: -days, to: noon)!.addingTimeInterval(-7_200) }

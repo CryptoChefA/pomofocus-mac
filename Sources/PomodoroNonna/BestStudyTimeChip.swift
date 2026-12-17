@@ -113,7 +113,7 @@ struct BestStudyTimeChip: View {
                 }
                 .foldRow(4)
             }
-            Text("From \(best.blockCount) blocks in the last \(BestStudyTime.days) days. Taller bars went better: more blocks finished, and higher ratings. Faint bars have too few blocks to compare.")
+            Text("From \(best.blockCount) blocks in the last \(BestStudyTime.days) days. Taller bars went better: more blocks finished\(best.isRated ? ", and higher ratings" : ""). Faint bars have too few blocks to compare.")
                 .font(.system(size: 11))
                 .fixedSize(horizontal: false, vertical: true)
                 .foldRow(5)

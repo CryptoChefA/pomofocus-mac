@@ -34,6 +34,7 @@ struct FocusQuality: Equatable, Sendable {
 
     /// 1...5.
     let average: Double
+    /// Answers given: a session rated once is one, however many blocks it had.
     let ratedCount: Int
     let ratedSeconds: Int
     /// Time in blocks rated Focused or Flow.
@@ -44,13 +45,14 @@ struct FocusQuality: Equatable, Sendable {
 
     var word: String { Self.word(for: average) }
 
-    /// Fewer rated blocks than this say more about one good or bad day than about you.
-    static let minimumBlocks = 5
+    /// Fewer ratings than this say more about one good or bad day than about you.
+    static let minimumRatings = 5
 
     static func calculate(sessions: [FocusSession], days: Int?, now: Date = Date(), calendar: Calendar = .current) -> FocusQuality? {
         let rated = FocusSession.mergedBlocks(sessions).filter { $0.focusRating != nil && $0.focusedSeconds > 0 && $0.startedAt <= now }
         func average(_ blocks: [FocusSession]) -> Double? {
-            blocks.count < minimumBlocks ? nil : Double(blocks.reduce(0) { $0 + ($1.focusRating ?? 0) }) / Double(blocks.count)
+            let answers = blocks.compactMap(\.ownRating)
+            return answers.count < minimumRatings ? nil : Double(answers.reduce(0, +)) / Double(answers.count)
         }
         let today = calendar.startOfDay(for: now)
         let start = days.flatMap { calendar.date(byAdding: .day, value: 1 - $0, to: today) } ?? .distantPast
@@ -59,7 +61,7 @@ struct FocusQuality: Equatable, Sendable {
         guard let value = average(current) else { return nil }
         return FocusQuality(
             average: value,
-            ratedCount: current.count,
+            ratedCount: current.count { $0.ownRating != nil },
             ratedSeconds: current.reduce(0) { $0 + $1.focusedSeconds },
             goodSeconds: current.filter { ($0.focusRating ?? 0) >= 4 }.reduce(0) { $0 + $1.focusedSeconds },
             days: days,
@@ -252,7 +254,7 @@ struct InsightsSnapshot: Equatable, Sendable {
 
         // Focus quality
         let rated = inRange.filter { $0.focusRating != nil }
-        let ratingSum = rated.reduce(0) { $0 + ($1.focusRating ?? 0) }
+        let answers = FocusSession.mergedBlocks(inRange).compactMap(\.ownRating)
         let completedCount = inRange.filter { $0.outcome == .completed }.count
         let pausedTotal = inRange.reduce(0) { $0 + $1.pausedSeconds }
 
@@ -317,9 +319,9 @@ struct InsightsSnapshot: Equatable, Sendable {
             weekdays: weekdays,
             peakHour: (peakHourEntry?.seconds ?? 0) > 0 ? peakHourEntry?.hour : nil,
             peakWeekdayLabel: (peakWeekdayEntry?.seconds ?? 0) > 0 ? peakWeekdayEntry?.label : nil,
-            averageRating: rated.isEmpty ? nil : Double(ratingSum) / Double(rated.count),
+            averageRating: answers.isEmpty ? nil : Double(answers.reduce(0, +)) / Double(answers.count),
             quality: FocusQuality.calculate(sessions: counted, days: range.dayCount, now: now, calendar: calendar),
-            ratedCount: rated.count,
+            ratedCount: answers.count,
             completionRate: inRange.isEmpty ? nil : Double(completedCount) / Double(inRange.count),
             averagePausedSeconds: inRange.isEmpty ? 0 : pausedTotal / inRange.count,
             taskRatings: taskRatings,

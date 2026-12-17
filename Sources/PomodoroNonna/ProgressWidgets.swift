@@ -133,7 +133,7 @@ enum StatWidget: String, Codable, CaseIterable, Identifiable {
         case .yearRecap: "Your year so far as a few cards: hours, biggest month, rhythm and streaks."
         case .trends: "Your focus each day for the last month. Shows whether you're improving."
         case .rhythm: "The hours and weekdays you focus most. Plan blocks for those times."
-        case .quality: "How you rated your blocks over the last month. Shows which times and lists go well."
+        case .quality: "How many blocks you finished over the last month, how long you paused, and how you rated your focus if you do."
         case .breaks: "Breaks you skipped and breaks that ran long over the last month."
         case .averages: "Your typical focus day, block, rating and break. The large size puts the last 30 days next to all time, so you can see which way you're going."
         case .records: "Your best day, best week, longest block and most blocks in a day. Something to beat."
@@ -534,7 +534,7 @@ struct DashboardBoard: View {
 
             Spacer()
 
-            if !editing { TimelapseStatusLink() }
+            if !editing, Timelapse.shared.hasBeenUsed { TimelapseStatusLink() }
             if editing, !showsGallery {
                 Button {
                     withAnimation(motion) { showsGallery = true }

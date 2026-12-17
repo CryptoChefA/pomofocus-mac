@@ -40,7 +40,7 @@ enum DashboardMetric: String, Identifiable, CaseIterable {
         case .breakOvertime: "How often breaks run past plan, and by how much."
         case .daysUsed: "How many days you focused and how many hit your goal."
         case .rhythm: "Your streaks and how steady your focus is."
-        case .completed: "How blocks ended, how often you paused, and your ratings."
+        case .completed: "How blocks ended, how often you paused, and any ratings."
         }
     }
 
@@ -194,7 +194,7 @@ struct MetricDeepDiveView: View {
     }
 
     private var statGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: min(4, detailStats.count)), spacing: 12) {
             ForEach(detailStats) { stat in
                 DetailStatTile(stat: stat, tint: metric.tint)
             }
@@ -632,8 +632,9 @@ struct MetricDeepDiveView: View {
                 DetailStat(label: "Completed", value: "\(snapshot.completedCount)", detail: "Full planned intervals"),
                 DetailStat(label: "Completion rate", value: percent(snapshot.completionRate), detail: "Of all recorded blocks"),
                 DetailStat(label: "Pause cost", value: percent(snapshot.pauseRatio), detail: snapshot.totalPausedSeconds.focusDurationString + " paused"),
-                DetailStat(label: "Average rating", value: snapshot.averageRating.map { String(format: "%.1f / 5", $0) } ?? "–", detail: "\(snapshot.ratedCount) rated sessions")
-            ]
+            ] + (snapshot.averageRating.map {
+                [DetailStat(label: "Average rating", value: String(format: "%.1f / 5", $0), detail: "From \(snapshot.ratedCount) \(snapshot.ratedCount == 1 ? "rating" : "ratings")")]
+            } ?? [])
         }
     }
 
@@ -678,8 +679,9 @@ struct MetricDeepDiveView: View {
             return [
                 NarrativeInsight(icon: "checkmark.seal", title: "Completion", text: "\(percent(snapshot.completionRate)) of focus blocks ran to their planned length."),
                 NarrativeInsight(icon: "pause.circle", title: "Pause cost", text: "Pauses took up \(percent(snapshot.pauseRatio)) of focus plus pause time."),
-                NarrativeInsight(icon: "star", title: "Ratings", text: snapshot.averageRating.map { String(format: "Average %.1f / 5 across %d rated blocks.", $0, snapshot.ratedCount) } ?? "Rate your sessions to see this.")
-            ]
+            ] + (snapshot.averageRating.map {
+                [NarrativeInsight(icon: "star", title: "Ratings", text: String(format: "Average %.1f / 5 from %d %@.", $0, snapshot.ratedCount, snapshot.ratedCount == 1 ? "rating" : "ratings"))]
+            } ?? [])
         }
     }
 

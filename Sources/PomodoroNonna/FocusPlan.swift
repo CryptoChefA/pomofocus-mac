@@ -155,12 +155,12 @@ struct FocusPlan: Codable, Equatable, Sendable {
         let started = sessions.filter {
             $0.startedAt >= levelStartedAt && $0.plannedSeconds >= minutes * 60 - 30 && $0.plannedSeconds > 0
                 // Someone else cutting in isn't a sign the length is wrong.
-                && $0.roughReason != .interrupted
+                && $0.ownReason != .interrupted
         }
         // A block rated Scattered or Restless was sat through, not held, so it doesn't count
         // as full; one rated Flow counts twice toward the blocks needed to climb.
         let isFull = { (s: FocusSession) in
-            s.outcome != .abandoned && s.focusedSeconds >= minutes * 60 && (s.focusRating ?? 3) > 2
+            s.outcome != .abandoned && s.focusedSeconds >= minutes * 60 && (s.ownRating ?? 3) > 2
         }
         let full = started.filter(isFull)
         let days = Set(full.map { calendar.startOfDay(for: $0.startedAt) })
@@ -168,7 +168,7 @@ struct FocusPlan: Codable, Equatable, Sendable {
         let recent = ordered.suffix(FocusPlan.recentWindow)
         return Progress(attempts: started.count, fullBlocks: full.count, days: days.count,
                         recentAttempts: recent.count, recentFull: recent.filter(isFull).count,
-                        flowBlocks: full.filter { $0.focusRating == 5 }.count,
+                        flowBlocks: full.filter { $0.ownRating == 5 }.count,
                         roughStreak: ordered.reversed().prefix { Self.wasRough($0) }.count)
     }
 
@@ -227,10 +227,10 @@ struct FocusPlan: Codable, Equatable, Sendable {
     /// Restless. A start abandoned within a minute is a misclick, not a struggle, and an
     /// interruption came from outside.
     static func wasRough(_ block: FocusSession) -> Bool {
-        if block.roughReason == .interrupted { return false }
+        if block.ownReason == .interrupted { return false }
         if block.outcome == .abandoned { return block.focusedSeconds >= 60 }
         if block.plannedSeconds > 0, block.focusedSeconds * 4 < block.plannedSeconds * 3 { return true }
-        return (block.focusRating ?? 3) <= 2
+        return (block.ownRating ?? 3) <= 2
     }
 
     /// Minutes to take off the next block after rough ones today: five after one, ten after
@@ -241,7 +241,7 @@ struct FocusPlan: Codable, Equatable, Sendable {
             .filter { calendar.isDate($0.startedAt, inSameDayAs: now) && $0.startedAt < now }
             .sorted { $0.startedAt < $1.startedAt }
         // Work that was too hard needs a smaller first step, not a shorter block.
-        let rough = today.reversed().prefix { Self.wasRough($0) }.filter { $0.roughReason != .tooHard }.count
+        let rough = today.reversed().prefix { Self.wasRough($0) }.filter { $0.ownReason != .tooHard }.count
         return 5 * min(2, rough)
     }
 

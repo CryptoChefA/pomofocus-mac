@@ -14,6 +14,13 @@ enum WhatsNew {
 
     /// Newest first. Add an entry with every release.
     static let releases: [(version: String, items: [Item])] = [
+        ("0.29.1", [
+            Item(icon: "video", title: "Timelapses show how long they are", detail: "When a session ends, its video has a bar and a time underneath. Drag the bar to move through it. In Progress, pointing at a timelapse shows how far along it is."),
+            Item(icon: "clock", title: "The time of day on timelapses", detail: "New timelapses show the clock in the corner, so you can watch the day go by. The last two seconds add when you started and finished, and your focus quality if you rate it. The rating now comes first, then the video. Turn the time off in Settings under Study timelapse."),
+            Item(icon: "circle.fill", title: "A dot for every block", detail: "The line in the corner of a timelapse gets a white dot where each block ended."),
+            Item(icon: "checkmark.circle", title: "One rating counts once", detail: "If you rate a whole session, your answer used to count again for every block in it. One bad session could shorten your focus plan or look like a habit in Progress. It now counts as one rating. Sessions you've already rated stay as they were."),
+            Item(icon: "eye.slash", title: "Less to look past", detail: "With ratings off, Progress no longer shows an empty Rating tile or asks you to rate. The Timelapse off link is gone if you've never used timelapse. You can still turn it on in Settings under Study timelapse."),
+        ]),
         ("0.29.0", [
             Item(icon: "text.alignleft", title: "Your focus in plain words", detail: "A new Summary at the top of Progress says how long you focused, how often, how your blocks and breaks went, and one thing to try. The charts are still there underneath. Like any widget, you can move or remove it."),
             Item(icon: "clock", title: "Your best time to study", detail: "The summary names the day, time and amount of focus that go best for you, judged by the blocks you finish and how you rate them. Click it to see the numbers behind each one, and whether the lead is clear or could still be luck. It shows after 20 blocks."),

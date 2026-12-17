@@ -115,6 +115,7 @@ private struct TimelapseTile: View {
     let open: () -> Void
     @State private var poster: TimelapsePoster?
     @State private var hovering = false
+    @State private var clock = VideoClock()
 
     var body: some View {
         Button(action: open) {
@@ -125,7 +126,10 @@ private struct TimelapseTile: View {
                         Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     }
                     // Only the tile under the pointer plays, and only while it's there.
-                    if hovering { LoopingVideo(url: movie.url).transition(.opacity) }
+                    if hovering { LoopingVideo(url: movie.url, clock: clock).transition(.opacity) }
+                }
+                .overlay(alignment: .bottom) {
+                    if hovering { VideoProgressLine(clock: clock).transition(.opacity) }
                 }
                 .overlay(alignment: .topTrailing) {
                     if hovering {
@@ -154,10 +158,16 @@ private struct TimelapseTile: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(NonnaTheme.ink)
                     if let poster {
-                        Text("\(Int(poster.seconds.rounded())) s video")
-                            .font(.system(size: 11))
-                            .foregroundStyle(NonnaTheme.secondaryInk)
-                            .monospacedDigit()
+                        Group {
+                            if hovering {
+                                VideoTimeText(clock: clock, duration: poster.seconds)
+                            } else {
+                                Text("\(Int(poster.seconds.rounded())) s video")
+                            }
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(NonnaTheme.secondaryInk)
+                        .monospacedDigit()
                     }
                 }
             }
@@ -225,6 +235,7 @@ private struct TimelapsePlayerSheet: View {
 struct TimelapseReveal: View {
     let close: () -> Void
     @State private var poster: CGImage?
+    @State private var clock = VideoClock()
 
     var body: some View {
         let movie = Timelapse.shared.sessionMovie
@@ -240,7 +251,7 @@ struct TimelapseReveal: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35))
                 if case .saved(let url) = movie {
                     if let poster { Image(decorative: poster, scale: 1).resizable().aspectRatio(contentMode: .fill) }
-                    LoopingVideo(url: url)
+                    LoopingVideo(url: url, clock: clock)
                         .task(id: url) { poster = await TimelapsePoster.load(url)?.image }
                 } else {
                     Text("Saving your timelapse")
@@ -251,6 +262,8 @@ struct TimelapseReveal: View {
             .frame(width: 640, height: 360)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .animation(.easeOut(duration: 0.4), value: movie)
+            VideoScrubber(clock: clock)
+                .frame(width: 640)
             HStack(spacing: 10) {
                 if case .saved(let url) = movie {
                     ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -271,7 +284,8 @@ struct TimelapseReveal: View {
     }
 }
 
-/// The small line on the Dashboard: whether timelapse is on, and a way to it.
+/// The small line on the Dashboard: whether timelapse is on, and a way to it. Left out for
+/// anyone who has never used it.
 struct TimelapseStatusLink: View {
     var body: some View {
         let on = Timelapse.shared.enabled
@@ -358,8 +372,10 @@ struct TimelapsePoster: @unchecked Sendable {
 struct LoopingVideo: NSViewRepresentable {
     let url: URL
     var controls = false
+    /// Follows the movie's position, for a progress bar.
+    var clock: VideoClock?
 
-    func makeNSView(context: Context) -> LoopingVideoView { LoopingVideoView(url: url, controls: controls) }
+    func makeNSView(context: Context) -> LoopingVideoView { LoopingVideoView(url: url, controls: controls, clock: clock) }
     func updateNSView(_ view: LoopingVideoView, context: Context) {}
     static func dismantleNSView(_ view: LoopingVideoView, coordinator: ()) { view.stop() }
 }
@@ -368,8 +384,10 @@ final class LoopingVideoView: NSView {
     private let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
     private var playerView: AVPlayerView?
+    private var clock: VideoClock?
+    private var observer: Any?
 
-    init(url: URL, controls: Bool) {
+    init(url: URL, controls: Bool, clock: VideoClock? = nil) {
         super.init(frame: .zero)
         player.isMuted = true
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
@@ -388,12 +406,30 @@ final class LoopingVideoView: NSView {
             layer.videoGravity = .resizeAspectFill
             self.layer = layer
         }
+        if let clock { follow(clock) }
         player.play()
+    }
+
+    /// Only ticks while the movie plays, so a paused or closed one costs nothing.
+    private func follow(_ clock: VideoClock) {
+        self.clock = clock
+        clock.time = 0
+        clock.player = player
+        observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self, let clock = self.clock, !clock.isScrubbing else { return }
+                if let length = self.player.currentItem?.duration.seconds, length.isFinite, length > 0, clock.duration != length { clock.duration = length }
+                clock.time = max(0, time.seconds)
+            }
+        }
     }
 
     required init?(coder: NSCoder) { nil }
 
     func stop() {
+        if let observer { player.removeTimeObserver(observer) }
+        observer = nil
+        if clock?.player === player { clock?.player = nil }
         player.pause()
         looper?.disableLooping()
         looper = nil

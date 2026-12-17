@@ -104,4 +104,37 @@ try Data("not a movie".utf8).write(to: broken)
 check(!TimelapseShortener.rewrite(broken, kept: 900), "a broken file isn't replaced")
 check(try Data(contentsOf: broken) == Data("not a movie".utf8), "a broken file is left as it was")
 
+// The line marks where each block ended, and the marks sit on it.
+var trace = FocusTrace()
+trace.add(wall: 0, focus: 0, afterGap: false, block: 2)
+trace.add(wall: 1500, focus: 1500, afterGap: false, block: 2)
+check(trace.shape.ends.isEmpty, "no mark while the first filmed block runs")
+trace.add(wall: 1800, focus: 1505, afterGap: true, block: 3)
+trace.add(wall: 3300, focus: 3005, afterGap: false, block: 3)
+trace.add(wall: 3305, focus: 3010, afterGap: false, block: 4)
+trace.add(wall: 4805, focus: 4510, afterGap: false, block: 4)
+let shape = trace.shape
+check(shape.ends.count == 2, "two blocks ended, was \(shape.ends.count)")
+check(shape.ends[0] == CGPoint(x: 1500, y: 1500) && shape.points.contains(shape.ends[0]), "the first mark is where the break starts")
+// The 295 s break is widened to a tenth of the session, which moves the second mark along.
+check(abs(shape.ends[1].x - (3300 + 480.5 - 295)) < 0.01 && shape.ends[1].y == 3005, "a skipped break's mark sits on the climb, was \(shape.ends[1])")
+check(shape.points.map(\.x) == shape.points.map(\.x).sorted(), "the line never runs backwards")
+
+// The clock moves in five-minute steps; the card's hours are exact.
+var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "en_US"))
+style.timeZone = TimeZone(identifier: "America/Edmonton")!
+func plain(_ s: String) -> String { String(s.map { $0.isWhitespace ? " " : $0 }) }
+func at(_ hour: Int, _ minute: Int) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = style.timeZone
+    return calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: hour, minute: minute, second: 59))!
+}
+check(plain(TimelapseClock.text(at(14, 44), style: style)) == "2:40 PM", "2:44 shows as 2:40")
+check(plain(TimelapseClock.text(at(14, 45), style: style)) == "2:45 PM", "2:45 shows as 2:45")
+check(plain(TimelapseClock.range(at(14, 11), at(18, 47), style: style)) == "2:11 to 6:47 PM", "PM is said once")
+check(plain(TimelapseClock.range(at(10, 5), at(13, 0), style: style)) == "10:05 AM to 1:00 PM", "AM and PM are both said")
+style.locale = Locale(identifier: "en_GB")
+let british = plain(TimelapseClock.range(at(9, 5), at(13, 0), style: style))
+check(british == "09:05 to 13:00" || british == "9:05 to 13:00", "24-hour clocks have no AM or PM, was \(british)")
+
 print("Timelapse checks passed")

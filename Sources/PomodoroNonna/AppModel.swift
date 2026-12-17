@@ -64,11 +64,20 @@ final class AppModel {
         let parts = data.sessions.filter { $0.startedAt >= start && $0.outcome != .abandoned && $0.focusedSeconds > 0 }
         let byList = Dictionary(grouping: parts.filter { $0.taskName != "Uncategorized" }, by: \.taskName)
             .mapValues { $0.reduce(0) { $0 + $1.focusedSeconds } }
+        let first = blocks.first?.startedAt, last = blocks.map(\.endedAt).max()
         return TimelapseEndCard(focusedSeconds: blocks.reduce(0) { $0 + $1.focusedSeconds },
                                 blocks: blocks.count,
                                 topList: UserDefaults.standard.bool(forKey: Timelapse.listNamesKey)
                                     ? byList.max { $0.value < $1.value }?.key : nil,
-                                streakDays: analytics.currentStreak)
+                                streakDays: analytics.currentStreak,
+                                hours: Timelapse.showsClock ? first.flatMap { first in last.map { TimelapseClock.range(first, $0) } } : nil,
+                                quality: quality(of: blocks))
+    }
+
+    /// How a session's blocks were rated, in a word.
+    private func quality(of blocks: [FocusSession]) -> String? {
+        let ratings = blocks.compactMap(\.focusRating)
+        return ratings.isEmpty ? nil : FocusQuality.word(for: Double(ratings.reduce(0, +)) / Double(ratings.count))
     }
     var selectedTaskID: UUID?
     var intention = ""
@@ -81,7 +90,16 @@ final class AppModel {
     var isOvertime = false
     var breathingRemaining = 0
     var completedFocusCycleCount = 0
-    var reflectionSession: FocusSession?
+    var reflectionSession: FocusSession? {
+        didSet {
+            // However the rating ended, the timelapse waiting for it can finish.
+            guard oldValue != nil, reflectionSession == nil, let started = ratedRunStart else { return }
+            ratedRunStart = nil
+            Timelapse.shared.rated(quality: quality(of: runBlocks(since: started)))
+        }
+    }
+    /// The start of the session that just ended, until it has been rated or skipped.
+    @ObservationIgnored private var ratedRunStart: Date?
     /// Awards waiting to be shown, oldest first.
     var awardQueue: [AwardID] = []
     /// The award on screen: a new one being celebrated, or one opened from the Awards tab.
@@ -1421,7 +1439,7 @@ final class AppModel {
         if phase != .focus { phase = .focus }
         applyIdleDuration()
         let runStart = data.runStartedAt
-        closeRun()
+        closeRun(ratingIsComing: blockRating != nil || sessionToRate(since: runStart) != nil)
         persistDraft()
         stopTickingIfIdle()
         if let (session, runIDs) = blockRating {
@@ -1446,10 +1464,14 @@ final class AppModel {
 
     /// One rating for the whole sitting, when the user prefers that to rating every block.
     private func askForSessionRating(since runStart: Date?) {
-        guard settings.rateFocus == .endOfSession, let runStart else { return }
+        guard let (last, ids) = sessionToRate(since: runStart) else { return }
+        presentRating(last, runIDs: ids)
+    }
+
+    private func sessionToRate(since runStart: Date?) -> (last: FocusSession, ids: [UUID])? {
+        guard settings.rateFocus == .endOfSession, let runStart else { return nil }
         let blocks = data.sessions.filter { $0.startedAt >= runStart && $0.outcome != .abandoned && $0.focusedSeconds > 0 }
-        guard let last = blocks.last else { return }
-        presentRating(last, runIDs: blocks.map(\.id))
+        return blocks.last.map { ($0, blocks.map(\.id)) }
     }
 
     /// For data saved before sittings were tracked: walk back from the current block
@@ -1467,10 +1489,12 @@ final class AppModel {
     }
 
     /// Celebrates the sitting that just ended and starts counting a fresh one.
-    private func closeRun() {
+    private func closeRun(ratingIsComing: Bool = false) {
         guard let started = data.runStartedAt else { return }
         data.runStartedAt = nil
-        Timelapse.shared.finishSession(card: Timelapse.shared.filmedThisSession ? timelapseEndCard(since: started) : nil)
+        ratedRunStart = ratingIsComing ? started : nil
+        Timelapse.shared.finishSession(card: Timelapse.shared.filmedThisSession ? timelapseEndCard(since: started) : nil,
+                                       ratingIsComing: ratingIsComing)
         celebrateRun(since: started)
         Timelapse.shared.showRevealIfPending()
     }
@@ -1557,19 +1581,12 @@ final class AppModel {
 
     func saveReflection(rating: Int, reason: RoughReason? = nil) {
         guard let reflected = reflectionSession,
-              let index = data.sessions.firstIndex(where: { $0.id == reflected.id }) else {
+              data.sessions.contains(where: { $0.id == reflected.id }) else {
             skipReflection()
             return
         }
-        data.sessions[index].focusRating = rating
-        data.sessions[index].roughReason = reason
-        // A session rating covers every block in the sitting.
-        for id in reflectionRunIDs where id != reflected.id {
-            if let other = data.sessions.firstIndex(where: { $0.id == id }) {
-                data.sessions[other].focusRating = rating
-                data.sessions[other].roughReason = reason
-            }
-        }
+        // A session rating covers every block in the sitting, and counts once.
+        FocusSession.rate(reflected.id, along: reflectionRunIDs, rating: rating, reason: reason, in: &data.sessions)
         reflectionRunIDs = []
         reflectionSession = nil
         save()

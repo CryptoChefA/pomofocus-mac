@@ -21,6 +21,33 @@ struct TimelapseEndCard: Sendable {
     var blocks: Int
     var topList: String?
     var streakDays: Int
+    /// "2:10 to 6:45 PM", unless the time of day is off.
+    var hours: String?
+    /// The word for the session's average block rating, if any were rated.
+    var quality: String?
+}
+
+/// The time of day on a video.
+enum TimelapseClock {
+    /// Moves in steps of five minutes: a long session plays in 20 seconds, and single
+    /// minutes would change too fast to read.
+    static func step(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 300).rounded(.down) * 300)
+    }
+
+    static func text(_ date: Date, style: Date.FormatStyle = Date.FormatStyle(date: .omitted, time: .shortened)) -> String {
+        step(date).formatted(style)
+    }
+
+    /// "2:10 to 6:45 PM", with AM or PM once when both ends share it. These are exact.
+    static func range(_ start: Date, _ end: Date, style: Date.FormatStyle = Date.FormatStyle(date: .omitted, time: .shortened)) -> String {
+        let from = start.formatted(style), to = end.formatted(style)
+        if let a = from.lastIndex(where: \.isWhitespace), let b = to.lastIndex(where: \.isWhitespace),
+           from[a...].dropFirst() == to[b...].dropFirst(), !from[a...].contains(where: \.isNumber) {
+            return "\(from[..<a]) to \(to)"
+        }
+        return "\(from) to \(to)"
+    }
 }
 
 /// The session as a line: it climbs while you focus and runs flat on a break, so every
@@ -29,8 +56,14 @@ struct FocusTrace: Sendable {
     /// Seconds since the first frame, and seconds focused by then.
     private(set) var corners: [CGPoint] = [.zero]
     private(set) var last: CGPoint = .zero
+    /// Where each block ended.
+    private(set) var ends: [CGPoint] = []
+    private var block: Int?
 
-    mutating func add(wall: TimeInterval, focus: TimeInterval, afterGap: Bool) {
+    mutating func add(wall: TimeInterval, focus: TimeInterval, afterGap: Bool, block: Int? = nil) {
+        // The first frame of a new block: the one before it ended where the line stood.
+        if let block, let before = self.block, block > before { ends.append(last) }
+        self.block = block ?? self.block
         // The part of the gap with no focus in it runs flat. With only the camera off, focus
         // went on, and the line climbs on.
         let rest = (wall - last.x) - (focus - last.y)
@@ -43,16 +76,25 @@ struct FocusTrace: Sendable {
 
     /// The corners, with every break widened to at least a tenth of the session so a short
     /// break still shows as a step.
-    var points: [CGPoint] {
+    var points: [CGPoint] { shape.points }
+
+    /// `points`, and where the block ends fall on them.
+    var shape: (points: [CGPoint], ends: [CGPoint]) {
         let raw = corners + [last]
         let minimum = 0.1 * max(last.x, 1)
         var out = [raw[0]], shift: CGFloat = 0
+        var marks: [CGPoint] = [], waiting = ends[...]
         for i in 1..<raw.count {
             let a = raw[i - 1], b = raw[i]
+            // An end at the start of a break sits before the widening, not after it.
+            while let end = waiting.first, end.x <= a.x || (b.y > a.y && end.x <= b.x) {
+                marks.append(CGPoint(x: end.x + shift, y: end.y))
+                waiting.removeFirst()
+            }
             if b.y == a.y, b.x > a.x { shift += max(0, minimum - (b.x - a.x)) }
             out.append(CGPoint(x: b.x + shift, y: b.y))
         }
-        return out
+        return (out, marks)
     }
 }
 
@@ -71,18 +113,19 @@ enum TimelapseOverlay {
 
     // MARK: The two overlays
 
-    /// While the timelapse plays: the line drawing itself, focus so far, and the block.
-    static func drawLive(on buffer: CVPixelBuffer, focused: TimeInterval, trace: FocusTrace, live: TimelapseLive?) {
+    /// While the timelapse plays: the line drawing itself, focus so far, the block, and
+    /// the time of day if `clock` has one.
+    static func drawLive(on buffer: CVPixelBuffer, focused: TimeInterval, trace: FocusTrace, live: TimelapseLive?, clock: Date? = nil) {
         let s = scale(of: buffer)
         draw(on: buffer, region: CGRect(x: 40 * s, y: 40 * s, width: 620 * s, height: 360 * s)) { ctx, origin in
             ctx.translateBy(x: -origin.x, y: -origin.y)
             shadow(ctx, s, blur: 8)
             // Fills its box over the first ten minutes, then keeps the whole session in view.
-            let shaped = trace.points
+            let (shaped, ends) = trace.shape
             let span = max(shaped.last?.x ?? 0, 600)
             let box = CGRect(x: 70 * s, y: 250 * s, width: 300 * s, height: 120 * s)
-            let points = shaped.map { CGPoint(x: box.minX + box.width * $0.x / span, y: box.minY + box.height * $0.y / span) }
-            stroke(ctx, points, width: 7 * s)
+            func place(_ p: CGPoint) -> CGPoint { CGPoint(x: box.minX + box.width * p.x / span, y: box.minY + box.height * p.y / span) }
+            stroke(ctx, shaped.map(place), marks: ends.map(place), width: 7 * s)
             text(ctx, duration(focused), at: CGPoint(x: 70 * s, y: 135 * s), font: rounded(72 * s, .bold))
             var detail = live.map { "Block \($0.block)" } ?? ""
             if let list = live?.list { detail += detail.isEmpty ? list : "   \(list)" }
@@ -90,10 +133,16 @@ enum TimelapseOverlay {
                 text(ctx, detail, at: CGPoint(x: 70 * s, y: 90 * s), font: NSFont.systemFont(ofSize: 30 * s, weight: .semibold), alpha: 0.88)
             }
         }
-        draw(on: buffer, region: CGRect(x: CGFloat(CVPixelBufferGetWidth(buffer)) - 380 * s, y: 40 * s, width: 340 * s, height: 110 * s)) { ctx, origin in
+        let right = CGFloat(CVPixelBufferGetWidth(buffer)) - 70 * s
+        draw(on: buffer, region: CGRect(x: right - 430 * s, y: 40 * s, width: 460 * s, height: (clock == nil ? 110 : 190) * s)) { ctx, origin in
             ctx.translateBy(x: -origin.x, y: -origin.y)
             shadow(ctx, s, blur: 6)
-            wordmark(ctx, at: CGPoint(x: CGFloat(CVPixelBufferGetWidth(buffer)) - 330 * s, y: 70 * s), size: 32 * s, alpha: 0.85)
+            wordmark(ctx, at: CGPoint(x: right - wordmarkWidth(32 * s), y: 70 * s), size: 32 * s, alpha: 0.85)
+            guard let clock else { return }
+            // On the same line as the focus time, across the frame.
+            shadow(ctx, s, blur: 8)
+            let time = TimelapseClock.text(clock), font = rounded(72 * s, .bold)
+            text(ctx, time, at: CGPoint(x: right - textWidth(time, font), y: 135 * s), font: font)
         }
     }
 
@@ -109,22 +158,43 @@ enum TimelapseOverlay {
                 ctx.drawLinearGradient(fade, start: .zero, end: CGPoint(x: 0, y: band), options: [])
             }
             var stats = [("Focused", duration(TimeInterval(card.focusedSeconds))), ("Blocks", "\(card.blocks)")]
+            if let quality = card.quality { stats.append(("Focus quality", quality)) }
             if let list = card.topList {
                 stats.append(("Top list", list))
             } else if card.streakDays > 1 {
                 stats.append(("Streak", "\(card.streakDays) days"))
             }
+            let labelFont = NSFont.systemFont(ofSize: 30 * s, weight: .semibold)
+            // Everything stays left of the line: the numbers shrink first, then a long list name is cut.
+            let gap = 80 * s, room = 1290 * s - gap * CGFloat(stats.count - 1)
+            var size = 84 * s
+            func column(_ i: Int) -> CGFloat {
+                max(textWidth(stats[i].0, labelFont), textWidth(stats[i].1, NSFont.systemFont(ofSize: size, weight: .bold)))
+            }
+            func needed() -> CGFloat { stats.indices.reduce(0) { $0 + column($1) } }
+            while needed() > room, size > 56 * s { size -= 4 * s }
+            if card.topList != nil {
+                var name = stats[stats.count - 1].1
+                while needed() > room, name.count > 1 {
+                    name.removeLast()
+                    stats[stats.count - 1].1 = name.trimmingCharacters(in: .whitespaces) + "…"
+                }
+            }
             var x = 90 * s
-            for (label, value) in stats {
-                text(ctx, label, at: CGPoint(x: x, y: 218 * s), font: NSFont.systemFont(ofSize: 30 * s, weight: .semibold), alpha: 0.8)
-                text(ctx, value, at: CGPoint(x: x, y: 130 * s), font: NSFont.systemFont(ofSize: 84 * s, weight: .bold))
-                x += 430 * s
+            for (i, stat) in stats.enumerated() {
+                text(ctx, stat.0, at: CGPoint(x: x, y: 238 * s), font: labelFont, alpha: 0.8)
+                text(ctx, stat.1, at: CGPoint(x: x, y: 150 * s), font: NSFont.systemFont(ofSize: size, weight: .bold))
+                x += column(i) + gap
+            }
+            if let hours = card.hours {
+                text(ctx, hours, at: CGPoint(x: 90 * s, y: 70 * s), font: NSFont.systemFont(ofSize: 36 * s, weight: .semibold), alpha: 0.9)
             }
             // The whole session, from the bottom left to the top right.
-            let points = trace.points
+            let (points, ends) = trace.shape
             let w = max(1, points.last?.x ?? 1), f = max(1, points.last?.y ?? 1)
             let box = CGRect(x: 1460 * s, y: 135 * s, width: 360 * s, height: 200 * s)
-            stroke(ctx, points.map { CGPoint(x: box.minX + box.width * $0.x / w, y: box.minY + box.height * $0.y / f) }, width: 9 * s)
+            func place(_ p: CGPoint) -> CGPoint { CGPoint(x: box.minX + box.width * p.x / w, y: box.minY + box.height * p.y / f) }
+            stroke(ctx, points.map(place), marks: ends.map(place), width: 9 * s)
             wordmark(ctx, at: CGPoint(x: 1460 * s, y: 64 * s), size: 36 * s)
         }
     }
@@ -155,6 +225,14 @@ enum TimelapseOverlay {
         CTLineDraw(line, ctx)
     }
 
+    private static func textWidth(_ string: String, _ font: NSFont) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: font])), nil, nil, nil))
+    }
+
+    private static func wordmarkWidth(_ size: CGFloat) -> CGFloat {
+        (icon == nil ? 0 : size * 1.6) + textWidth("Pomofocus", NSFont.systemFont(ofSize: size, weight: .heavy))
+    }
+
     private static func wordmark(_ ctx: CGContext, at point: CGPoint, size: CGFloat, alpha: CGFloat = 1) {
         var x = point.x
         if let icon {
@@ -168,7 +246,8 @@ enum TimelapseOverlay {
     }
 
     /// The line with its corners rounded off, so it reads as drawn rather than charted.
-    private static func stroke(_ ctx: CGContext, _ points: [CGPoint], width: CGFloat) {
+    /// `marks` are points on it that get a white dot.
+    private static func stroke(_ ctx: CGContext, _ points: [CGPoint], marks: [CGPoint] = [], width: CGFloat) {
         guard points.count > 1 else { return }
         let path = CGMutablePath()
         path.move(to: points[0])
@@ -187,6 +266,16 @@ enum TimelapseOverlay {
         if let end = points.last {
             ctx.setFillColor(gold)
             ctx.fillEllipse(in: CGRect(x: end.x - width, y: end.y - width, width: width * 2, height: width * 2))
+        }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        for mark in marks {
+            var at = mark
+            // On a rounded corner, sit on the curve.
+            if let i = points.firstIndex(of: mark), i > 0, i < points.count - 1 {
+                let a = points[i - 1], c = points[i + 1]
+                at = CGPoint(x: mark.x + 0.075 * (a.x + c.x - 2 * mark.x), y: mark.y + 0.075 * (a.y + c.y - 2 * mark.y))
+            }
+            ctx.fillEllipse(in: CGRect(x: at.x - width, y: at.y - width, width: width * 2, height: width * 2))
         }
     }
 
